@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skinnova: skin lesion and wound triage prototype</title>
+<meta name="claude:search" content="Skinnova is a clinical-style triage prototype for moles, spots, cuts, bruises and wounds. You answer a safety check and intake questions, add photos, and get screening guidance using a local model for moles or spots and answer-based advice for other problems. Not a real diagnosis.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F7F8F9;--card:#fff;--line:#E2E6EA;--ink:#14181F;--mute:#5A6472;--acc:#0F5C6E;--accbg:#E3F0F3;--onacc:#fff;--red:#B91C1C;--redbg:#FDF0F0;--amb:#B45309;--ambbg:#FEF6E7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161B;--card:#1B2128;--line:#2E3640;--ink:#E8ECF0;--mute:#9AA6B4;--acc:#5BB5C8;--accbg:#17333A;--onacc:#0B1418;--red:#F08A8A;--redbg:#3A1C1C;--amb:#E5A04E;--ambbg:#3A2A12}}
+:root[data-theme="dark"]{--bg:#12161B;--card:#1B2128;--line:#2E3640;--ink:#E8ECF0;--mute:#9AA6B4;--acc:#5BB5C8;--accbg:#17333A;--onacc:#0B1418;--red:#F08A8A;--redbg:#3A1C1C;--amb:#E5A04E;--ambbg:#3A2A12}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background-color:var(--bg)}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.top{background:var(--card);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.brand{font-weight:600;font-size:20px;color:var(--acc);padding:12px 0}
+nav button{font:inherit;background:none;border:0;border-bottom:3px solid transparent;color:var(--mute);padding:14px 10px 11px;cursor:pointer;min-height:44px}
+nav button[aria-current=page]{color:var(--ink);border-color:var(--acc);font-weight:500}
+main{padding:24px 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:24px;margin-bottom:16px}
+h1{font-size:24px;line-height:1.25;margin:0 0 8px;font-weight:600}h1:focus{outline:none}
+h2{font-size:18px;margin:0 0 8px;font-weight:600}
+p{margin:0 0 12px}.mute{color:var(--mute)}.small{font-size:14px}
+fieldset{border:0;padding:0;margin:0 0 24px;min-width:0}
+legend{font-weight:500;padding:0;margin-bottom:8px}
+.hint{color:var(--mute);font-size:14px;margin:-4px 0 8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}.opt{position:relative}
+.opt input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.opt span{display:block;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.opt input:checked+span{border-color:var(--acc);background:var(--accbg);box-shadow:inset 0 0 0 1px var(--acc);font-weight:500}
+.opt input:focus-visible+span,.drop:focus-within,.reg:focus-visible,.btn:focus-visible,nav button:focus-visible,input[type=text]:focus-visible,input[type=date]:focus-visible,input[type=number]:focus-visible,select:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.cards .opt{flex:1 1 calc(50% - 8px)}
+.tone{display:flex;flex-direction:column;gap:8px}.tone .opt span{display:flex;gap:12px;align-items:center}
+.sw{flex:none;width:28px;height:28px;border-radius:4px;border:1px solid var(--line)}
+input[type=text],input[type=date],input[type=number],select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--mute);border-radius:6px;min-height:44px;padding:8px 12px;width:100%;max-width:320px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.scale{display:flex;justify-content:space-between;color:var(--mute);font-size:14px}
+.btn{font:inherit;font-weight:500;min-height:44px;padding:0 20px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:var(--onacc);cursor:pointer}
+.btn.sec{background:var(--card);color:var(--acc)}.btn.link{border-color:transparent;background:none;color:var(--acc);text-decoration:underline}
+.navrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-top:8px}.navrow div{display:flex;gap:8px;flex-wrap:wrap}
+.bar{height:6px;background:var(--line);border-radius:3px;margin:4px 0 20px}.bar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.err{color:var(--red);min-height:1.5em;font-weight:500}
+.alert{border-left:6px solid var(--red);background:var(--redbg);border-color:var(--red)}
+.warn{border-left:6px solid var(--amb);background:var(--ambbg);border-color:var(--amb)}
+.note{border-left:6px solid var(--acc);background:var(--accbg);border-color:var(--acc)}
+.box{border:1px solid;border-left-width:6px;border-radius:6px;padding:12px 16px;margin-bottom:16px}
+.conf{font-size:40px;font-weight:600;line-height:1.1;color:var(--red)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+ul.clean{margin:0;padding-left:20px}ul.clean li{margin-bottom:6px}
+.bodywrap{display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:start}
+svg{width:100%;max-width:200px;height:auto}.reg{cursor:pointer}.reg rect,.reg ellipse{fill:var(--card);stroke:var(--mute);stroke-width:1.5}
+.reg:hover rect,.reg:hover ellipse{fill:var(--accbg)}.reg.sel rect,.reg.sel ellipse{fill:var(--accbg);stroke:var(--acc);stroke-width:3}
+.drop{display:flex;align-items:center;justify-content:center;text-align:center;min-height:140px;border:2px dashed var(--mute);border-radius:6px;padding:16px;color:var(--mute);cursor:pointer}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+figure{margin:0 0 8px}figure img{display:block;width:100%;max-height:260px;object-fit:contain;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+figcaption{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.ph{display:flex;align-items:center;justify-content:center;min-height:140px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--mute);text-align:center}
+footer{color:var(--mute);font-size:14px;padding:8px 0 24px}
+.drop{position:relative}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin:16px 0}
+.pic{border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--card)}
+.pic img{display:block;width:100%;height:140px;object-fit:cover;border-radius:4px;background:var(--bg)}
+.pic select{max-width:none;min-height:40px;margin:2px 0 8px;font-size:14px}
+.pic .row{display:flex;gap:8px;flex-wrap:wrap}.pic .name{font-size:13px;color:var(--mute);overflow-wrap:anywhere;margin:6px 0}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px}
+.btn.lab{display:inline-flex;align-items:center;position:relative}.lab:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.cropmark{display:inline-block;margin:0 0 8px;padding:2px 8px;border-radius:999px;background:var(--accbg);color:var(--acc);font-size:13px;font-weight:500}
+.crop-overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.6)}
+.crop-dialog{width:min(100%,620px);max-height:100%;overflow:auto;background:var(--card);color:var(--ink);border-radius:8px;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,.35)}
+.crop-canvas{display:block;max-width:100%;margin:12px auto;border:1px solid var(--line);touch-action:none;cursor:move}
+.crop-help{margin:0;color:var(--mute);font-size:14px}.crop-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}
+@media(max-width:560px){.cols,.bodywrap{grid-template-columns:1fr}.card{padding:16px}.cards .opt{flex-basis:100%}svg{margin:0 auto;display:block}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><div class="brand">Skinnova</div><nav id="nav" aria-label="Main"></nav></div></header>
+<div class="wrap"><main id="main"><noscript>Skinnova needs JavaScript to run.</noscript></main>
+</div>
+<script src="./vendor/onnxruntime-web/ort.wasm.min.js"></script>
+<script>
+'use strict';
+const MAX_IMG_MB = 25, MAX_IMAGES = 12, TODAY = new Date();
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const daysSince = s => Math.round((new Date(iso(TODAY) + 'T00:00:00') - new Date(s + 'T00:00:00')) / 864e5);
+const daysAgoIso = n => { const d = new Date(TODAY); d.setDate(d.getDate() - n); return iso(d); };
+const YN = ['Yes', 'No'], YNN = ['Yes', 'No', 'Not sure'];
+const q = (id, label, opts, x = {}) => ({ id, label, type: 'opts', opts, ...x });
+
+const SAFETY = [
+  q('s1', 'Is the bleeding heavy, spurting, or not stopping after 10 minutes of firm pressure?', YN, { why: 'Bleeding that does not stop with firm pressure needs emergency care.' }),
+  q('s2', 'Is the wound deep enough to see fat, muscle, bone or tendon, or does it gape open?', YNN, { why: 'Deep or gaping wounds usually need stitches and a clinician’s assessment.' }),
+  q('s3', 'Was it caused by an animal or human bite, a puncture (nail, needle), or a crush injury?', YN, { why: 'Bites, punctures and crush injuries carry a high risk of deep infection and hidden damage.' }),
+  q('s4', 'Do you have fever, chills, spreading redness, red streaks, or pus?', YN, { why: 'These can be signs of a spreading infection.' }),
+  q('s5', 'Is it on the face, eye, genitals, or over a joint, or are you losing feeling or movement nearby?', YN, { why: 'These areas, and any loss of feeling or movement, need in-person assessment.' }),
+  q('s6', 'Did it follow a serious accident, fall from height, or head injury?', YN, { why: 'Serious accidents can cause injuries that are not visible on the skin.' })
+];
+const COMMON = [
+  q('problem', 'What best describes the problem?', ['Cut', 'Scrape', 'Bruise', 'Burn', 'Sore that won’t heal', 'Mole or spot', 'Rash', 'Not sure'], { cards: 1, hint: 'Choose “Not sure” and we will ask the mole and spot questions.' }),
+  { id: 'location', label: 'Where on the body is it?', type: 'body' },
+  { id: 'when', label: 'When did it happen or first appear?', type: 'when' },
+  q('cause', 'What caused it?', ['Knife or glass', 'Fall or scrape', 'Hit or impact', 'Machinery', 'Burn', 'Bite or sting', 'Surgery', 'No cause I know of']),
+  { id: 'pain', label: 'Does it hurt?', type: 'pain' },
+  q('changing', 'Is it changing?', ['Getting better', 'Same', 'Getting worse']),
+  { id: 'feel', label: 'Is it itchy, burning, or numb?', type: 'multi', opts: ['Itchy', 'Burning', 'Numb', 'None'] },
+  q('discharge', 'Does it have discharge or smell?', ['None', 'Clear fluid', 'Yellow or green pus', 'Blood', 'Bad smell']),
+  q('age', 'What is your age range?', ['Under 12', '12–17', '18–39', '40–64', '65+']),
+  { id: 'tone', label: 'What is your skin tone?', type: 'tone' }
+];
+const TONES = [
+  ['Type I', '#F6D7C3', 'Very fair. Always burns, never tans.'], ['Type II', '#EBC09C', 'Fair. Burns easily, tans a little.'],
+  ['Type III', '#D9A67A', 'Medium. Sometimes burns, tans gradually.'], ['Type IV', '#B98055', 'Olive or light brown. Burns rarely, tans easily.'],
+  ['Type V', '#8A5A3A', 'Brown. Burns very rarely, tans darkly.'], ['Type VI', '#4E3220', 'Deep brown or black. Does not burn.']
+];
+const HEALTH = [
+  q('h1', 'Do you have diabetes, a weakened immune system, or poor circulation?', ['Yes', 'No', 'Prefer not to say'], { optional: 1 }),
+  q('h2', 'Do you take blood thinners or aspirin regularly?', YN, { optional: 1 }),
+  { id: 'h3', label: 'Are you pregnant, or a smoker?', type: 'multi', opts: ['Pregnant', 'Smoker', 'Neither'], optional: 1 },
+  q('h4', 'When was your last tetanus shot?', ['Under 5 yrs', '5–10 yrs', 'Over 10 yrs', 'Never or unsure'], { optional: 1 }),
+  { id: 'h5', label: 'Any allergies to plasters, antibiotics, or antiseptics?', type: 'text', optional: 1 }
+];
+const BRANCH = {
+  A: { name: 'Wound details', title: 'About the wound', qs: [
+    q('a_clean', 'Was the object clean or dirty (soil, rust, saliva)?', ['Clean', 'Dirty', 'Not sure']),
+    q('a_len', 'How long is the wound?', ['Under 1 cm', '1–3 cm', 'Over 3 cm']),
+    q('a_depth', 'Roughly how deep is it?', ['Shallow', 'Deep']),
+    q('a_close', 'Do the edges close together on their own?', YN),
+    q('a_wash', 'Did you clean it, and what did you use?', ['Water', 'Antiseptic', 'Nothing']),
+    q('a_cover', 'Is it covered?', ['Open', 'Plaster', 'Dressing']),
+    q('a_base', 'What does the base look like?', ['Red and moist', 'Yellow or slimy', 'Black or dry', 'Pink with new skin'])] },
+  B: { name: 'Bruise details', title: 'About the bruise', qs: [
+    q('b_inj', 'Was there an injury, and what kind?', ['Hit', 'Fall', 'Pressure', 'None that I remember']),
+    q('b_swell', 'Is it swollen, hard, or growing?', YN),
+    q('b_move', 'Can you move the nearby joint or limb normally?', YN),
+    q('b_col', 'What colour is it, and has it changed?', ['Red-purple', 'Blue', 'Green', 'Yellow-brown']),
+    q('b_other', 'Are there other unexplained bruises, or frequent bleeding from nose or gums?', YN)] },
+  C: { name: 'Mole details', title: 'About the mole or spot', qs: [
+    q('m_change', 'Has it changed in size, shape, or colour recently?', ['Yes', 'No', 'Don’t know']),
+    q('m_dur', 'How long have you had it?', ['New', 'Under 1 yr', '1–5 yrs', 'Always']),
+    q('m_bleed', 'Is it bleeding, crusting, ulcerated, or not healing?', YN),
+    q('m_itch', 'Is it itchy or painful?', YN),
+    q('m_diff', 'Is it a different colour or look from your other moles?', YN),
+    q('m_size', 'Is it larger than about 6 mm (a pencil eraser)?', YNN),
+    q('m_sun', 'Any history of heavy sun exposure, sunburns, or tanning beds?', YN),
+    q('m_fam', 'Has anyone in your family had melanoma or skin cancer?', YNN),
+    q('m_prior', 'Have you had skin cancer before?', YN)] }
+};
+const BRANCH_OF = { Cut: 'A', Scrape: 'A', Burn: 'A', 'Sore that won’t heal': 'A', Bruise: 'B' };
+const PHOTO_TIPS = ['Use natural lighting and avoid flash glare.', 'Keep the camera approximately 10–15 cm away.', 'Capture a focused close-up photograph.', 'Include a wider photograph showing the body’s location.', 'Place a coin, ruler, or similar reference beside the lesion for scale.', 'Avoid filters and include surrounding normal skin when photographing a mole.'];
+const PHOTO_TYPES = ['Close-up', 'Wider View', 'Additional Photograph'];
+const PHONE_PHOTO = 'Phone or camera';
+const DERMOSCOPE_PHOTO = 'Dermatoscope';
+const PHOTO_SOURCE_Q = q('photoSource', 'How was this photo taken?', [PHONE_PHOTO, DERMOSCOPE_PHOTO], {
+  hint: 'Required when you add a photograph.'
+});
+const PHONE_PHOTO_NOTICE = 'Photo analysis can miss melanoma. Your answers and a doctor’s examination matter more than this result.';
+const DARKER_SKIN_NOTICE = 'The photos used to train and test this tool were mostly from people with lighter skin, so photo analysis may be less accurate for your skin tone.';
+const DARKER_TONES = ['Type IV', 'Type V', 'Type VI'];
+const SLOTS = { follow: 'New follow-up photo' };
+
+const S = { mode: 'home', step: 0, a: {}, img: [], imgSeq: 0, follow: null, urgent: null, skipHealth: false, view: 'front', pred: null, predLoading: false, predRunId: 0, cropEditor: null, cropReminder: null, wholePhotoAnalysedId: null };
+const isMolePath = () => ['Mole or spot', 'Not sure'].includes(S.a.problem);
+const selectedPhoto = () => S.img.find(i => i.label === 'Close-up') || null;
+function clearPred() { S.pred = null; S.predLoading = false; S.predRunId++; }
+
+// CROP_MATHS_START -- pure functions, also loaded by tests/crop.test.js
+const CropMath = (() => {
+  const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+  const screenToOriginal = (point, scale) => ({ x: point.x / scale, y: point.y / scale });
+  function clampRect(rect, width, height, min = 64) {
+    const size = clamp(rect.size, Math.min(min, width, height), Math.min(width, height));
+    return { x: clamp(rect.x, 0, width - size), y: clamp(rect.y, 0, height - size), size };
+  }
+  function initialSquare(width, height, min = 64) {
+    const size = Math.max(Math.min(width, height, Math.round(Math.min(width, height) * .7)), Math.min(min, width, height));
+    return { x: (width - size) / 2, y: (height - size) / 2, size };
+  }
+  function resizeSquare(rect, corner, point, width, height, min = 64) {
+    const fixed = {
+      tl: { x: rect.x + rect.size, y: rect.y + rect.size }, tr: { x: rect.x, y: rect.y + rect.size },
+      br: { x: rect.x, y: rect.y }, bl: { x: rect.x + rect.size, y: rect.y }
+    }[corner];
+    const dx = (corner === 'tl' || corner === 'bl') ? fixed.x - point.x : point.x - fixed.x;
+    const dy = (corner === 'tl' || corner === 'tr') ? fixed.y - point.y : point.y - fixed.y;
+    const size = Math.max(min, Math.max(dx, dy));
+    const next = {
+      tl: { x: fixed.x - size, y: fixed.y - size, size }, tr: { x: fixed.x, y: fixed.y - size, size },
+      br: { x: fixed.x, y: fixed.y, size }, bl: { x: fixed.x - size, y: fixed.y, size }
+    }[corner];
+    return clampRect(next, width, height, min);
+  }
+  const outputSize = (size, cap = 1024) => Math.min(Math.round(size), cap);
+  return { clamp, screenToOriginal, clampRect, initialSquare, resizeSquare, outputSize };
+})();
+// CROP_MATHS_END
+
+const MOLE_COMMON_IDS = new Set(['location', 'age', 'tone']);
+function steps() {
+  const mole = isMolePath();
+  const b = BRANCH[BRANCH_OF[S.a.problem] || 'C'];
+  const photos = { name: 'Photographs', title: 'Add photographs', intro: 'Add all the photographs you have of this problem. They are kept together as one case. For a mole or spot, label one photo “Close-up”: photo analysis uses only that photo, so the spot should fill most of the picture.', custom: 'photos', qs: [] };
+  const problem = { name: 'The problem', title: 'What are you checking?', qs: COMMON.filter(x => x.id === 'problem') };
+  const rest = COMMON.filter(x => x.id !== 'problem');
+  if (mole) {
+    // Mole path: only the questions the photo analysis and advice rules actually use.
+    return [photos, problem, { name: 'About the spot', title: 'About the spot', qs: rest.filter(x => MOLE_COMMON_IDS.has(x.id)) }, b];
+  }
+  return [
+    photos, problem,
+    { name: 'Safety check', title: 'Safety check', intro: 'Answer every question. If any answer is Yes, we will stop and tell you where to get care.', qs: SAFETY },
+    { name: 'About the problem', title: 'About the problem', qs: rest },
+    { name: 'Health history', title: 'Health history (optional)', intro: 'You can skip this section, though answering improves assessment accuracy.', qs: HEALTH, optional: 1 },
+    b
+  ];
+}
+const allQs = () => steps().flatMap(s => s.qs);
+const answered = v => Array.isArray(v) ? v.length > 0 : v !== undefined && v !== '';
+const missing = st => st.custom === 'photos'
+  ? []
+  : st.qs.filter(x => !x.optional && !answered(S.a[x.id])).map(x => x.label);
+
+// ---- body diagram data ----
+const CENTRAL = {
+  front: [['Head and face', 'e', 100, 30, 22, 26], ['Neck', 'r', 92, 58, 16, 14, 4], ['Chest', 'r', 68, 72, 64, 50, 6], ['Abdomen', 'r', 70, 122, 60, 48, 6], ['Hip and groin', 'r', 72, 172, 56, 24, 6]],
+  back: [['Back of head', 'e', 100, 30, 22, 26], ['Back of neck', 'r', 92, 58, 16, 14, 4], ['Upper back', 'r', 68, 72, 64, 50, 6], ['Lower back', 'r', 70, 122, 60, 48, 6], ['Buttocks', 'r', 72, 172, 56, 24, 6]]
+};
+const PAIRED = [['upper arm', 46, 72, 20, 56, 8], ['forearm', 42, 130, 18, 58, 8], ['hand', 38, 190, 18, 26, 8], ['thigh', 72, 198, 26, 80, 8], ['lower leg', 74, 282, 22, 70, 8], ['foot', 70, 356, 26, 16, 7]];
+const shape = (k, n) => k === 'e'
+  ? `<ellipse cx="${n[0]}" cy="${n[1]}" rx="${n[2]}" ry="${n[3]}"/>`
+  : `<rect x="${n[0]}" y="${n[1]}" width="${n[2]}" height="${n[3]}" rx="${n[4] || 0}"/>`;
+function regions(v) {
+  const imgLeft = v === 'front' ? 'Right' : 'Left', imgRight = v === 'front' ? 'Left' : 'Right';
+  const out = CENTRAL[v].map(([n, k, ...d]) => ({ label: `${n} (${v})`, svg: shape(k, d) }));
+  PAIRED.forEach(([n, x, y, w, h, r]) => [[imgLeft, x], [imgRight, 200 - x - w]]
+    .forEach(([side, px]) => out.push({ label: `${side} ${n} (${v})`, svg: shape('r', [px, y, w, h, r]) })));
+  return out;
+}
+
+// ---- views ----
+const optsView = (x, type = 'radio') => `<div class="opts ${x.cards ? 'cards' : ''}">${x.opts.map(o => {
+  const on = type === 'radio' ? S.a[x.id] === o : (S.a[x.id] || []).includes(o);
+  return `<label class="opt"><input type="${type}" name="${x.id}" data-q="${x.id}" value="${esc(o)}" ${on ? 'checked' : ''}><span>${esc(o)}</span></label>`;
+}).join('')}</div>`;
+
+function qBody(x) {
+  switch (x.type) {
+    case 'opts': return optsView(x);
+    case 'multi': return optsView(x, 'checkbox');
+    case 'text': return `<input type="text" data-q="${x.id}" maxlength="200" value="${esc(S.a[x.id] || '')}" autocomplete="off">`;
+    case 'tone': return `<div class="tone">${TONES.map(([n, c, d]) => `<label class="opt"><input type="radio" name="tone" data-q="tone" value="${n}" ${S.a.tone === n ? 'checked' : ''}><span><i class="sw" style="background:${c}"></i><span><b>${n}.</b> ${d}</span></span></label>`).join('')}</div>`;
+    case 'pain': return `<input type="range" min="0" max="10" step="1" data-q="pain" value="${S.a.pain ?? 0}" aria-describedby="painOut"><div class="scale"><span>0 No pain</span><span>5 Moderate</span><span>10 Severe</span></div><p id="painOut" class="small" aria-live="polite"></p>`;
+    case 'when': {
+      const d = S.a.when || '';
+      return `<div class="opts" style="margin-bottom:8px">${[['date', 'Pick a date'], ['days', 'Days ago']].map(([v, t]) => `<label class="opt"><input type="radio" name="whenMode" value="${v}" ${(S.whenMode || 'date') === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
+        <div id="whenDate" ${(S.whenMode || 'date') === 'date' ? '' : 'hidden'}><input type="date" aria-label="Date" data-q="whenDate" max="${iso(TODAY)}" value="${d}"></div>
+        <div id="whenDays" ${S.whenMode === 'days' ? '' : 'hidden'}><input type="number" aria-label="Days ago" data-q="whenDays" min="0" max="3650" inputmode="numeric" value="${d ? daysSince(d) : ''}"></div>`;
+    }
+    case 'body': return `<div class="opts" style="margin-bottom:8px">${['front', 'back'].map(v => `<label class="opt"><input type="radio" name="view" value="${v}" ${S.view === v ? 'checked' : ''}><span>${v === 'front' ? 'Front' : 'Back'} view</span></label>`).join('')}</div>
+      <div class="bodywrap"><div id="body"></div><div><label for="locSel" class="small mute">Or choose from a list</label><select id="locSel" data-q="location"><option value="">Select a body area</option>${regions('front').concat(regions('back')).map(r => `<option>${esc(r.label)}</option>`).join('')}</select><p id="locOut" class="small" aria-live="polite" style="margin-top:12px"></p></div></div>`;
+  }
+  return '';
+}
+const qView = x => `<fieldset><legend>${esc(x.label)}</legend>${x.hint ? `<p class="hint">${esc(x.hint)}</p>` : ''}${qBody(x)}</fieldset>`;
+
+function photosView() {
+  return `<h2>Photo guidelines</h2><p class="small mute" style="margin-bottom:12px"><strong>Your photos stay on this device.</strong> They are analysed in this browser and are not uploaded to a server.</p><ul class="clean small" style="margin-bottom:20px">${PHOTO_TIPS.map(t => `<li>${t}</li>`).join('')}</ul>
+    <label class="drop" data-drop="gallery"><input type="file" class="vh" accept="image/*" multiple data-add="files"><span>Drag photographs here, or choose files. You can select several at once.</span></label>
+    <div style="margin:12px 0"><label class="btn sec lab">Take a photo with camera<input type="file" class="vh" accept="image/*" capture="environment" data-add="camera"></label></div>
+    <p id="imgCount" class="small" aria-live="polite" style="font-weight:500;margin:0"></p><div id="gallery" class="gal"></div><div id="imgNote"></div>`;
+}
+function slotInner(k) {
+  const im = S[k];
+  if (im) return `<figure><img src="${im.url}" alt="${esc(SLOTS[k])}"><figcaption>${esc(im.name)}</figcaption></figure><button type="button" class="btn sec" id="rm-${k}" data-rm="${k}">Remove and retake</button>`;
+  return `<label class="drop" data-drop="${k}"><input type="file" accept="image/*" data-img="${k}"><span>Drag a photo here, choose a file, or use your camera</span></label>`;
+}
+const drawSlots = () => document.querySelectorAll('[data-slot]').forEach(el => { el.innerHTML = slotInner(el.dataset.slot); });
+function picCard(im, i) {
+  return `<div class="pic"><img src="${im.crop?.url || im.url}" alt="Photograph ${i + 1}: ${esc(im.label)}"><div class="name">${esc(im.name)}</div>
+    <label class="small mute" for="lbl-${im.id}">Photo type</label>
+    <select id="lbl-${im.id}" data-lbl="${im.id}">${PHOTO_TYPES.map(t => `<option ${t === im.label ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    ${im.crop ? '<div class="cropmark">Cropped</div>' : ''}
+    <div class="row">${im.label === 'Close-up' ? `<button type="button" class="btn sec sm" data-crop="${im.id}">Crop to the spot</button>` : ''}<label class="btn sec sm lab">Replace<input type="file" class="vh" accept="image/*" data-replace="${im.id}" aria-label="Replace ${esc(im.name)}"></label><button type="button" class="btn sec sm" data-rmimg="${im.id}" aria-label="Remove ${esc(im.name)}">Remove</button></div></div>`;
+}
+function drawGallery() {
+  const g = $('#gallery'); if (!g) return;
+  const n = S.img.length;
+  g.innerHTML = S.img.map(picCard).join('');
+  $('#imgCount').textContent = n ? `${n} photograph${n === 1 ? '' : 's'} selected` : 'No photographs selected.';
+  $('#imgNote').innerHTML = n ? '' : '<div class="box warn">No photographs added. You can continue without one, but image analysis cannot be performed.</div>';
+}
+async function openCrop(id) {
+  const im = S.img.find(x => x.id === id); if (!im || im.label !== 'Close-up') return;
+  if (!('createImageBitmap' in window)) return msg('Cropping is not available in this browser.');
+  try {
+    const bitmap = await createImageBitmap(im.file, { imageOrientation: 'from-image' });
+    S.cropReminder = null;
+    $('#cropReminder')?.remove();
+    S.cropEditor = { id, bitmap, width: bitmap.width, height: bitmap.height, rect: im.crop ? { ...im.crop.rect } : CropMath.initialSquare(bitmap.width, bitmap.height), drag: null };
+    renderCropOverlay();
+  } catch (err) { msg('This photograph could not be prepared for cropping.'); }
+}
+function closeCrop() {
+  if (S.cropEditor?.bitmap?.close) S.cropEditor.bitmap.close();
+  S.cropEditor = null; renderCropOverlay();
+}
+function drawCropCanvas() {
+  const ed = S.cropEditor, canvas = $('#cropCanvas'); if (!ed || !canvas) return;
+  const scale = Math.min(1, 520 / Math.max(ed.width, ed.height), (window.innerWidth - 48) / Math.max(ed.width, ed.height));
+  ed.scale = scale; canvas.width = Math.max(1, Math.round(ed.width * scale)); canvas.height = Math.max(1, Math.round(ed.height * scale));
+  const ctx = canvas.getContext('2d'), r = ed.rect, s = scale;
+  ctx.drawImage(ed.bitmap, 0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.save(); ctx.beginPath(); ctx.rect(r.x * s, r.y * s, r.size * s, r.size * s); ctx.clip(); ctx.drawImage(ed.bitmap, 0, 0, canvas.width, canvas.height); ctx.restore();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(r.x * s, r.y * s, r.size * s, r.size * s);
+  ctx.fillStyle = '#fff'; [['tl', r.x, r.y], ['tr', r.x + r.size, r.y], ['br', r.x + r.size, r.y + r.size], ['bl', r.x, r.y + r.size]].forEach(([, x, y]) => ctx.fillRect(x * s - 6, y * s - 6, 12, 12));
+}
+function cropPointerPoint(e, canvas, ed) {
+  const b = canvas.getBoundingClientRect();
+  ed.shown = canvas.clientWidth / ed.width;
+  return CropMath.screenToOriginal({ x: e.clientX - b.left - canvas.clientLeft, y: e.clientY - b.top - canvas.clientTop }, ed.shown);
+}
+function cropHit(ed, point) {
+  const r = ed.rect, shown = ed.shown || ed.scale, hit = 22 / shown;
+  // A small square: anywhere inside moves it; the corner squares and just outside them resize it.
+  const inner = r.size / 2 - 3 / shown;
+  if (r.size * shown < 66 && Math.abs(point.x - r.x - r.size / 2) < inner && Math.abs(point.y - r.y - r.size / 2) < inner) return 'move';
+  const corners = { tl: [r.x, r.y], tr: [r.x + r.size, r.y], br: [r.x + r.size, r.y + r.size], bl: [r.x, r.y + r.size] };
+  const nearest = ([, [x, y]]) => Math.hypot(point.x - x, point.y - y);
+  for (const [corner, [x, y]] of Object.entries(corners).sort((p, q) => nearest(p) - nearest(q))) if (Math.hypot(point.x - x, point.y - y) <= hit) return corner;
+  return point.x >= r.x && point.x <= r.x + r.size && point.y >= r.y && point.y <= r.y + r.size ? 'move' : null;
+}
+function bindCropCanvas() {
+  const canvas = $('#cropCanvas'); if (!canvas) return;
+  canvas.addEventListener('pointerdown', e => { const ed = S.cropEditor, point = cropPointerPoint(e, canvas, ed), mode = cropHit(ed, point); if (!mode) return; ed.drag = { mode, point, rect: { ...ed.rect } }; canvas.setPointerCapture(e.pointerId); e.preventDefault(); });
+  canvas.addEventListener('pointermove', e => { const ed = S.cropEditor; if (!ed?.drag) return; const point = cropPointerPoint(e, canvas, ed), d = ed.drag; if (d.mode === 'move') ed.rect = CropMath.clampRect({ x: d.rect.x + point.x - d.point.x, y: d.rect.y + point.y - d.point.y, size: d.rect.size }, ed.width, ed.height); else ed.rect = CropMath.resizeSquare(d.rect, d.mode, point, ed.width, ed.height); drawCropCanvas(); });
+  ['pointerup', 'pointercancel'].forEach(type => canvas.addEventListener(type, () => { if (S.cropEditor) S.cropEditor.drag = null; }));
+}
+function renderCropOverlay() {
+  $('#cropOverlay')?.remove();
+  const ed = S.cropEditor;
+  if (!ed) return;
+  const overlay = document.createElement('div'); overlay.id = 'cropOverlay'; overlay.className = 'crop-overlay';
+  overlay.innerHTML = '<div class="crop-dialog" role="dialog" aria-modal="true" aria-labelledby="cropTitle"><h2 id="cropTitle">Crop to the spot</h2><p class="crop-help">Drag the square to the spot. Drag a corner handle to resize it.</p><canvas id="cropCanvas" class="crop-canvas"></canvas><div class="crop-actions"><button type="button" class="btn sec" data-crop-cancel>Cancel</button><button type="button" class="btn" data-crop-use>Use this crop</button></div></div>';
+  document.body.append(overlay); drawCropCanvas(); bindCropCanvas();
+}
+async function useCrop() {
+  const ed = S.cropEditor, im = ed && S.img.find(x => x.id === ed.id); if (!ed || !im) return;
+  const side = CropMath.outputSize(ed.rect.size), canvas = document.createElement('canvas'); canvas.width = side; canvas.height = side;
+  canvas.getContext('2d').drawImage(ed.bitmap, ed.rect.x, ed.rect.y, ed.rect.size, ed.rect.size, 0, 0, side, side);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .92));
+  if (!blob) return msg('The crop could not be created.');
+  dropCrop(im);
+  im.crop = { url: URL.createObjectURL(blob), file: new File([blob], im.name.replace(/\.[^.]+$/, '') + '-crop.jpg', { type: 'image/jpeg' }), rect: { ...ed.rect }, width: side, height: side };
+  S.wholePhotoAnalysedId = null; clearPred(); closeCrop(); drawGallery();
+}
+function dropCrop(im) { if (im.crop) URL.revokeObjectURL(im.crop.url); im.crop = null; }
+function drawBody() {
+  const el = $('#body'); if (!el) return;
+  el.innerHTML = `<svg viewBox="0 0 200 380" role="group" aria-label="Body diagram, ${S.view} view">${regions(S.view).map(r => `<g class="reg" role="button" tabindex="0" aria-label="${esc(r.label)}" data-loc="${esc(r.label)}">${r.svg}</g>`).join('')}</svg>`;
+  paintBody();
+}
+function paintBody() {
+  document.querySelectorAll('.reg').forEach(g => { const on = g.dataset.loc === S.a.location; g.classList.toggle('sel', on); g.setAttribute('aria-pressed', on); });
+  const sel = $('#locSel'), out = $('#locOut');
+  if (sel) sel.value = S.a.location || '';
+  if (out) out.textContent = S.a.location ? `Selected: ${S.a.location}` : 'No area selected.';
+}
+const painLabel = n => n === 0 ? 'No pain' : n < 4 ? 'Mild' : n < 7 ? 'Moderate' : n < 10 ? 'Severe' : 'Worst possible';
+function paintPain() { const o = $('#painOut'); if (o) o.textContent = S.a.pain === undefined ? 'Move the slider to answer.' : `${S.a.pain} out of 10: ${painLabel(S.a.pain)}`; }
+
+function stepView(st, i, n) {
+  const last = i === n - 1;
+  return `<section class="card"><p class="mute small" style="margin-bottom:0">Step ${i + 1} of ${n}: ${st.name}</p>
+    <div class="bar" role="progressbar" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${i + 1}"><i style="width:${((i + 1) / n) * 100}%"></i></div>
+    <h1 id="h" tabindex="-1">${st.title}</h1>${st.intro ? `<p class="mute">${st.intro}</p>` : '<div style="height:8px"></div>'}
+    ${st.custom === 'photos' ? photosView() : st.qs.map(qView).join('')}
+    <p id="msg" class="err" role="alert"></p>
+    <div class="navrow"><button class="btn sec" data-act="back">Back</button><div>${st.optional ? '<button class="btn sec" data-act="skip">Skip this step</button>' : ''}<button class="btn" data-act="next">${last ? 'See assessment' : 'Continue'}</button></div></div></section>`;
+}
+
+function homeView() {
+  return `<section class="card"><h1 id="h" tabindex="-1">Skin lesion, mole and wound triage</h1>
+    <p>Add photographs, answer a short safety check, describe the problem, and get guidance on what to do next. Use follow-up mode to track a wound as it heals.</p>
+    
+    <div class="navrow" style="justify-content:flex-start"><button class="btn" data-act="start">New assessment</button><button class="btn sec" data-act="track">Follow-up and healing tracker</button></div></section>`;
+}
+function urgentView() {
+  const x = SAFETY.find(s => s.id === S.urgent);
+  return `<section class="card box alert" style="padding:24px"><h1 id="h" tabindex="-1">Seek urgent care now</h1>
+    <p>You answered Yes to: <em>“${esc(x.label)}”</em></p><p>${x.why}</p>
+    <p>Go to an emergency department or urgent care centre, or call your local emergency number (for example 112 in India, 911 in the US, 999 in the UK). If the bleeding is heavy, keep pressing firmly on the wound with a clean cloth while you get help.</p>
+    <p class="mute small">We stopped the assessment and did not analyse any photos, because this needs in-person evaluation.</p>
+    <div class="navrow"><button class="btn sec" data-act="undo">Change an answer</button><button class="btn" data-act="restart">Start over</button></div></section>`;
+}
+
+const MIN_WARNINGS_FOR_DOCTOR = 2;
+const NO_STRONG_SIGNS_TEXT = 'No strong warning signs found. This tool cannot rule out skin cancer. See a doctor if it changes, or if you are unsure.';
+const ADVICE_LEVELS = {
+  HIGH_PRIORITY:   { key: 'high_priority',   label: 'High priority',   boxCls: 'alert', color: 'var(--red)' },
+  NEEDS_ATTENTION: { key: 'needs_attention', label: 'Needs attention', boxCls: 'warn',  color: 'var(--amb)' },
+  SEE_DOCTOR:      { key: 'see_doctor',      label: 'See a doctor',    boxCls: 'warn',  color: 'var(--amb)' },
+  KEEP_WATCHING:   { key: 'keep_watching',   label: 'Keep watching',   boxCls: 'warn',  color: 'var(--amb)' }
+};
+const WARNING_ANSWER_DEFS = [
+  { key: 'change', match: a => a.m_change === 'Yes', label: () => 'Recent change in size, shape or colour' },
+  { key: 'bleed',  match: a => a.m_bleed === 'Yes',  label: () => 'Bleeding, crusting, ulceration or not healing' },
+  { key: 'itch',   match: a => a.m_itch === 'Yes',   label: () => 'Itchy or painful' },
+  { key: 'dur',    match: a => ['New', 'Under 1 yr'].includes(a.m_dur), label: a => `Appeared ${a.m_dur === 'New' ? 'recently' : 'within the last year'}` },
+  { key: 'diff',   match: a => a.m_diff === 'Yes',   label: () => 'Different colour or look from your other moles' },
+  { key: 'size',   match: a => a.m_size === 'Yes',   label: () => 'Larger than about 6 mm' },
+  { key: 'fam',    match: a => a.m_fam === 'Yes',    label: () => 'Family history of melanoma or skin cancer' },
+  { key: 'prior',  match: a => a.m_prior === 'Yes',  label: () => 'Previous skin cancer' }
+];
+const KEY_WARNING_KEYS = new Set(['bleed', 'change']);
+const FACTORS = [
+  a => a.m_change === 'Yes' && 'Recent change in size, shape or colour',
+  a => ['New', 'Under 1 yr'].includes(a.m_dur) && `Appeared ${a.m_dur === 'New' ? 'recently' : 'within the last year'}`,
+  a => a.m_bleed === 'Yes' && 'Bleeding, crusting, ulceration or not healing',
+  a => a.m_itch === 'Yes' && 'Itchy or painful',
+  a => a.m_diff === 'Yes' && 'Looks different from your other moles',
+  a => a.m_size === 'Yes' && 'Larger than about 6 mm',
+  a => a.m_sun === 'Yes' && 'History of heavy sun exposure, sunburn or tanning beds',
+  a => a.m_fam === 'Yes' && 'Family history of melanoma or skin cancer',
+  a => a.m_prior === 'Yes' && 'Previous skin cancer',
+  a => a.changing === 'Getting worse' && 'You report it is getting worse',
+  a => a.pain >= 4 && `Pain rated ${a.pain} out of 10`,
+  a => ['40–64', '65+'].includes(a.age) && `Age range ${a.age}`,
+  a => a.discharge && a.discharge !== 'None' && `Discharge or smell reported: ${a.discharge.toLowerCase()}`,
+  a => a.feel && !a.feel.includes('None') && `Symptoms reported: ${a.feel.join(', ').toLowerCase()}`
+];
+function getWarningAnswers(a) {
+  return WARNING_ANSWER_DEFS.filter(d => d.match(a)).map(d => ({ key: d.key, label: d.label(a) }));
+}
+function decideAdvice({ answers = {}, isMole = false, pred = null, photoSource = '', factorCount = 0 }) {
+  const warnings = getWarningAnswers(answers);
+  const warningCount = warnings.length;
+  const hasKeyWarning = warnings.some(w => KEY_WARNING_KEYS.has(w.key));
+  const isPhone = photoSource !== DERMOSCOPE_PHOTO; // the app no longer asks, so every photo is treated as a phone photo
+  const hasModel = isMole && Boolean(pred && pred.status === 'ok');
+  const bandLabel = hasModel ? (pred.band === 'needs_attention' ? 'Needs attention' : 'Not flagged') : '';
+  const bandWord = hasModel ? bandLabel.toLowerCase() : '';
+  const why = [];
+  let level = ADVICE_LEVELS.KEEP_WATCHING;
+  let subtitle = '';
+  let text = '';
+  let showPhoneNotice = false;
+
+  if (!isMole) {
+    why.push('No photo analysis was done (this problem type is assessed from answers only).');
+    if (factorCount >= MIN_WARNINGS_FOR_DOCTOR) {
+      level = ADVICE_LEVELS.SEE_DOCTOR;
+      subtitle = 'Based on your answers only. No photo analysis was done.';
+      text = 'Your answers include several warning signs. Please have a healthcare professional assess this.';
+    } else if (factorCount === 1) {
+      level = ADVICE_LEVELS.KEEP_WATCHING;
+      subtitle = 'Based on your answers only. No photo analysis was done.';
+      text = 'One of your answers suggests this may need attention. Keep a close eye on it and consider having a clinician look at it.';
+    } else {
+      level = { ...ADVICE_LEVELS.KEEP_WATCHING, boxCls: 'note', color: 'var(--acc)' };
+      subtitle = 'Based on your answers only. No photo analysis was done.';
+      text = 'No major warning signs were flagged from your answers. Keep watching it, and see a doctor if it worsens or does not improve.';
+    }
+    return { level, headline: level.label, boxCls: level.boxCls, color: level.color, subtitle, text, why, showPhoneNotice, bandLabel, warnings, hasModel: false };
+  }
+
+  if (!hasModel) {
+    const isErr = Boolean(pred && pred.status === 'error');
+    const noCloseup = Boolean(pred && pred.status === 'no_closeup');
+    why.push(isErr ? 'No photo analysis was done (photo analysis service unavailable).' : noCloseup ? 'No photo analysis was done (no close-up photo was added).' : 'No photo analysis was done (no photo was added).');
+    warnings.forEach(w => why.push(w.label));
+    subtitle = isErr
+      ? 'Photo analysis unavailable. This result is based on your answers only.'
+      : noCloseup
+        ? 'No close-up photo was added. This result is based on your answers only.'
+        : 'No photo was added. This result is based on your answers only.';
+    if (hasKeyWarning || warningCount >= MIN_WARNINGS_FOR_DOCTOR) {
+      level = ADVICE_LEVELS.SEE_DOCTOR;
+      text = 'Your answers include warning signs. Please have a doctor look at this spot.';
+    } else if (warningCount === 1) {
+      level = ADVICE_LEVELS.KEEP_WATCHING;
+      text = 'Your answers include one warning sign. Keep a close eye on it and consider having a doctor look at it. This tool cannot rule out skin cancer.';
+    } else {
+      level = ADVICE_LEVELS.KEEP_WATCHING;
+      text = NO_STRONG_SIGNS_TEXT;
+    }
+    return { level, headline: level.label, boxCls: level.boxCls, color: level.color, subtitle, text, why, showPhoneNotice: false, bandLabel: '', warnings, hasModel: false };
+  }
+
+  showPhoneNotice = isPhone;
+  why.push(`Photo analysis band: ${bandLabel}.`);
+  warnings.forEach(w => why.push(w.label));
+
+  if (pred.band === 'needs_attention' && warningCount >= 1) {
+    level = ADVICE_LEVELS.HIGH_PRIORITY;
+    subtitle = `Photo analysis: ${bandWord}. Your answers include warning signs.`;
+    text = 'Please see a doctor or dermatologist soon.';
+  } else if (pred.band === 'needs_attention') {
+    level = ADVICE_LEVELS.NEEDS_ATTENTION;
+    subtitle = `Photo analysis: ${bandWord}. No warning answers were reported.`;
+    text = 'Please have a doctor look at this spot.';
+  } else if (warningCount >= MIN_WARNINGS_FOR_DOCTOR) {
+    level = ADVICE_LEVELS.SEE_DOCTOR;
+    subtitle = `Photo analysis: ${bandWord}. Your answers include warning signs.`;
+    text = 'Your answers include multiple warning signs. Please see a doctor.';
+  } else if (hasKeyWarning) {
+    level = ADVICE_LEVELS.SEE_DOCTOR;
+    subtitle = `Photo analysis: ${bandWord}. You reported a key warning sign.`;
+    text = 'Bleeding, crusting, not healing, or recent change should be checked by a doctor.';
+  } else if (warningCount === 1) {
+    level = ADVICE_LEVELS.KEEP_WATCHING;
+    subtitle = `Photo analysis: ${bandWord}. Your answers include one warning sign.`;
+    text = 'Keep a close eye on it and consider having a doctor check it if it changes or you are unsure. This tool cannot rule out skin cancer.';
+  } else if (isPhone) {
+    level = ADVICE_LEVELS.KEEP_WATCHING;
+    subtitle = `Photo analysis: ${bandWord}. No warning answers were reported.`;
+    text = NO_STRONG_SIGNS_TEXT;
+  } else {
+    level = ADVICE_LEVELS.KEEP_WATCHING;
+    subtitle = `Photo analysis: ${bandWord}. No warning answers were reported.`;
+    text = NO_STRONG_SIGNS_TEXT;
+  }
+  return { level, headline: level.label, boxCls: level.boxCls, color: level.color, subtitle, text, why, showPhoneNotice, bandLabel, warnings, hasModel: true };
+}
+function assess() {
+  const a = S.a, reasons = [];
+  const hq = ['h1', 'h2', 'h4'], blanks = hq.filter(k => !a[k]).length;
+  if (!isMolePath()) {
+    if (S.skipHealth || blanks === hq.length) reasons.push('The health history step was skipped.');
+    else if (blanks) reasons.push(`${blanks} health history question${blanks > 1 ? 's were' : ' was'} left blank.`);
+  }
+  const unsure = allQs().filter(x => ['Not sure', 'Don’t know'].includes(a[x.id]));
+  if (unsure.length) reasons.push(`${unsure.length} answer${unsure.length > 1 ? 's were' : ' was'} “Not sure” or “Don’t know”.`);
+  if (a.h1 === 'Prefer not to say') reasons.push('You preferred not to share some health information.');
+  return { reasons, factors: FACTORS.map(f => f(a)).filter(Boolean) };
+}
+let onnxSession = null;
+const ONNX_CUTOFF = 0.20;
+
+let onnxLoading = null;
+function ensureOnnxSession() {
+  if (onnxLoading) return onnxLoading;
+  onnxLoading = (async () => {
+    if (!window.ort) throw new Error('The browser analysis library could not be loaded.');
+    ort.env.wasm.wasmPaths = new URL('./vendor/onnxruntime-web/', document.baseURI).href;
+    ort.env.wasm.numThreads = 1;
+    onnxSession = await ort.InferenceSession.create('./best_model.onnx', { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    return onnxSession;
+  })();
+  onnxLoading.catch(() => { onnxLoading = null; });
+  return onnxLoading;
+}
+
+async function preprocessPhoto(file) {
+  if (file.size > MAX_IMG_MB * 1048576) throw new Error('The photo is larger than 25 MB.');
+  const allowed = ['image/jpeg', 'image/jpg', 'image/png'];
+  if (!allowed.includes((file.type || '').toLowerCase())) throw new Error('Please choose a JPG, JPEG or PNG photo.');
+
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch (error) {
+    throw new Error('The JPG is corrupt or could not be read. Please choose a valid JPG, JPEG or PNG photo.');
+  }
+  try {
+    const W = bitmap.width, H = bitmap.height, STRIP = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = Math.min(STRIP, H);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const pixels = new Uint8ClampedArray(W * H * 4);
+    for (let top = 0; top < H; top += STRIP) {
+      const rows = Math.min(STRIP, H - top);
+      ctx.clearRect(0, 0, W, canvas.height);
+      ctx.drawImage(bitmap, 0, top, W, rows, 0, 0, W, rows);
+      pixels.set(ctx.getImageData(0, 0, W, rows).data, top * W * 4);
+    }
+
+    function bilinearResize(src, srcWidth, srcHeight, dstWidth, dstHeight) {
+      function coefficients(inSize, outSize) {
+        const scale = inSize / outSize;
+        const support = Math.max(scale, 1);
+        const result = [];
+        for (let x = 0; x < outSize; x++) {
+          const center = (x + 0.5) * scale - 0.5;
+          const lo = Math.ceil(center - support);
+          const hi = Math.floor(center + support);
+          const indexes = [];
+          const weights = [];
+          let total = 0;
+          for (let j = lo; j <= hi; j++) {
+            if (j >= 0 && j < inSize) {
+              const weight = 1 - Math.abs(j - center) / support;
+              if (weight > 0) { indexes.push(j); weights.push(weight); total += weight; }
+            }
+          }
+          result.push({ indexes, weights: weights.map(weight => weight / total) });
+        }
+        return result;
+      }
+
+      const horizontal = coefficients(srcWidth, dstWidth);
+      const tmp = new Float32Array(dstWidth * srcHeight * 3);
+      for (let y = 0; y < srcHeight; y++) {
+        for (let x = 0; x < dstWidth; x++) {
+          const coeff = horizontal[x];
+          for (let c = 0; c < 3; c++) {
+            let value = 0;
+            for (let k = 0; k < coeff.indexes.length; k++) {
+              value += src[(y * srcWidth + coeff.indexes[k]) * 4 + c] * coeff.weights[k];
+            }
+            tmp[(y * dstWidth + x) * 3 + c] = value;
+          }
+        }
+      }
+
+      const vertical = coefficients(srcHeight, dstHeight);
+      const dst = new Uint8Array(dstWidth * dstHeight * 4);
+      for (let y = 0; y < dstHeight; y++) {
+        const coeff = vertical[y];
+        for (let x = 0; x < dstWidth; x++) {
+          for (let c = 0; c < 3; c++) {
+            let value = 0;
+            for (let k = 0; k < coeff.indexes.length; k++) {
+              value += tmp[(coeff.indexes[k] * dstWidth + x) * 3 + c] * coeff.weights[k];
+            }
+            dst[(y * dstWidth + x) * 4 + c] = Math.round(value);
+          }
+          dst[(y * dstWidth + x) * 4 + 3] = 255;
+        }
+      }
+      return dst;
+    }
+
+    const resized = bilinearResize(pixels, W, H, 224, 224);
+    const floatPixels = new Float32Array(3 * 224 * 224);
+    const mean = [0.485, 0.456, 0.406];
+    const std = [0.229, 0.224, 0.225];
+    for (let i = 0; i < 224 * 224; i++) {
+      for (let c = 0; c < 3; c++) {
+        const value = resized[i * 4 + c] / 255;
+        floatPixels[c * 224 * 224 + i] = (value - mean[c]) / std[c];
+      }
+    }
+    return floatPixels;
+  } finally {
+    if (bitmap.close) bitmap.close();
+  }
+}
+
+async function runPredict() {
+  clearPred();
+  if (!isMolePath()) return;
+  const im = selectedPhoto();
+  if (!im || !im.file) { S.pred = { status: S.img.length ? 'no_closeup' : 'no_photo' }; return; }
+  const runId = S.predRunId;
+  S.predLoading = true;
+  try {
+    const input = await withTimeout(preprocessPhoto(im.crop?.file || im.file), 60000, 'The photo took too long to read.');
+    const session = await withTimeout(ensureOnnxSession(), 180000, 'The browser analysis model took too long to load.');
+    const tensor = new ort.Tensor('float32', input, [1, 3, 224, 224]);
+    const output = await session.run({ input: tensor });
+    if (runId !== S.predRunId) return;
+    const score = Number(output.score.data[0]);
+    if (!Number.isFinite(score)) throw new Error('The photo could not be analysed.');
+    const flagged = score > ONNX_CUTOFF;
+    S.pred = {
+      status: 'ok',
+      band: flagged ? 'needs_attention' : 'lower_risk',
+      flagged,
+      score,
+      cutoff: ONNX_CUTOFF,
+      photoName: im.name,
+      photoLabel: im.label,
+      preview: im.crop?.url || im.url,
+      wholePhoto: S.wholePhotoAnalysedId === im.id && !im.crop
+    };
+  } catch (e) {
+    if (runId !== S.predRunId) return;
+    const message = e instanceof Error && e.message
+      ? `Could not analyse this photo: ${e.message} This result is based on your answers only.`
+      : 'Could not analyse this photo. This result is based on your answers only.';
+    S.pred = { status: 'error', error: message };
+  } finally {
+    if (runId === S.predRunId) {
+      S.predLoading = false;
+      if (S.mode === 'assess' && S.step >= steps().length && !S.urgent) render();
+    }
+  }
+}
+function resultView() {
+  const a = S.a, r = assess(), ago = a.when ? daysSince(a.when) : null, mole = isMolePath();
+  const ctx = [a.problem && `Problem: ${a.problem}`, a.location && `Location: ${a.location}`, ago !== null && `First noticed ${ago} day${ago === 1 ? '' : 's'} ago`, a.age && `Age range: ${a.age}`, a.tone && `Skin tone: ${a.tone}`, a.photoSource && `Photo source: ${a.photoSource}`, `Photographs added: ${S.img.length}`].filter(Boolean);
+  const li = arr => `<ul class="clean">${arr.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  if (S.predLoading) {
+    return `<section><h1 id="h" tabindex="-1" style="margin-bottom:16px">Assessment result</h1>
+      <div class="box note" aria-live="polite"><h2>Analysing photograph…</h2><p style="margin:0">The photo is being analysed locally in this browser. It is not uploaded.</p></div>
+      <div class="navrow"><button class="btn sec" data-act="back">Edit answers</button><button class="btn" data-act="restart">Start new assessment</button></div></section>`;
+  }
+  const p = mole ? S.pred : null;
+  const d = decideAdvice({ answers: a, isMole: mole, pred: p, photoSource: a.photoSource || '', factorCount: r.factors.length });
+  const hasModel = d.hasModel;
+  const notSureNote = mole && a.problem === 'Not sure'
+    ? (hasModel ? '<p class="small" style="margin:8px 0 0">The photo analysis assumes this is a mole or spot. If it is not, use the answers-based advice.</p>' : '<p class="small mute" style="margin:8px 0 0">If this may not be a mole or spot, use the answers-based advice.</p>')
+    : '';
+  let statusBanner = '', photoHtml = '';
+
+  if (!mole) {
+    statusBanner = '<div class="box note"><strong>Based on your answers only. No photo analysis was done.</strong> The image model is trained for moles and spots only, so it was not run for this problem type.</div>';
+    photoHtml = '<p class="small">Based on your answers only. No photo analysis was done.</p>';
+  } else if (hasModel) {
+    if (d.showPhoneNotice) statusBanner = `<div class="box warn"><strong>Notice:</strong> ${PHONE_PHOTO_NOTICE}</div>`;
+    if (DARKER_TONES.includes(a.tone)) statusBanner += `<div class="box warn"><strong>Notice:</strong> ${DARKER_SKIN_NOTICE}</div>`;
+    photoHtml = `<p class="small"><strong>Photo band: ${d.bandLabel}</strong></p><p class="small">Analysed photo: ${esc(p.photoName)} (${esc(p.photoLabel)}).</p><figure><img src="${p.preview}" alt="The picture that was analysed"></figure>${p.wholePhoto ? '<p class="small warn" style="padding:8px">The whole photo was analysed, not a crop, so the photo result may be less reliable.</p>' : ''}<p class="small mute" style="margin:0">Tested on smartphone photos from one clinic, the photo analysis flags about 97% of basal cell and squamous cell cancers and precancerous spots, but only about 73% of melanomas. About 4 in 10 harmless moles and age spots are also flagged, so treat it as a screening aid only.</p>`;
+  } else if (p && p.status === 'error') {
+    statusBanner = `<div class="box warn"><strong>Photo analysis unavailable.</strong> ${esc(p.error)} Showing advice based on your answers only.</div>`;
+    photoHtml = '<p class="small">Photo analysis unavailable. Showing advice based on your answers only.</p>';
+  } else if (p && p.status === 'no_closeup') {
+    statusBanner = '<div class="box warn"><strong>No close-up photo was added, so photo analysis was skipped.</strong> It only works on a close-up of the spot, with the spot filling most of the picture. Showing advice based on your answers only.</div>';
+    photoHtml = '<p class="small">Photo analysis was skipped because no close-up photo was added. Showing advice based on your answers only.</p>';
+  } else {
+    statusBanner = '<div class="box warn"><strong>No photo was added.</strong> Based on your answers only. No photo analysis was done.</div>';
+    photoHtml = '<p class="small">Not available. No photographs were added.</p>';
+  }
+
+  const nextSteps = mole
+    ? ['Arrange an appointment with a GP or dermatologist if this spot was flagged or your answers include warning signs.', 'Expect a dermoscopy examination and possibly a biopsy if a clinician is concerned.', 'Do not try to cut, burn, freeze or scrape it off at home.', 'Take dated photos with a ruler for scale and bring them to the appointment.']
+    : ['Seek in-person care if the problem is getting worse, very painful, or does not improve.', 'Keep the area clean and follow safe basic first-aid advice appropriate for this type of problem.', 'Do not apply unprescribed treatments that could irritate or damage the skin.', 'Take dated photos if helpful to track how it changes over time.'];
+
+  return `<section><h1 id="h" tabindex="-1" style="margin-bottom:16px">Assessment result</h1>
+    <div class="box ${d.boxCls}">
+      <div class="conf" style="color:${d.color}">${esc(d.headline)}</div>
+      <p class="small mute" style="margin:6px 0 8px">${esc(d.subtitle)}</p>
+      <p style="margin:0">${esc(d.text)}</p>${notSureNote}
+      ${hasModel ? `<p class="small mute" style="margin:8px 0 0">Technical detail: model score ${p.score.toFixed(2)}, cutoff ${p.cutoff.toFixed(2)}. This is not a probability.</p>` : ''}
+      ${d.why.length ? `<p class="small" style="font-weight:500;margin:12px 0 4px">Why this result</p>${li(d.why)}` : ''}
+      ${r.reasons.length ? `<p class="small mute" style="margin:10px 0 4px">Notes on completeness:</p>${li(r.reasons)}` : ''}</div>
+    ${statusBanner}
+    <div class="cols card"><div><h2>Photo analysis</h2>${photoHtml}</div>
+      <div><h2>Your answers that mattered</h2>${r.factors.length ? li(r.factors) : `<p class="small">${hasModel ? 'None of your answers raised the risk on their own. See the photo analysis panel for the screening band.' : 'None of your answers raised the risk on their own.'}</p>`}
+      <p class="small mute" style="margin:12px 0 4px">Also recorded</p>${li(ctx)}</div></div>
+    <div class="card"><h2>Recommended next steps</h2>${li(nextSteps)}
+      <h2 style="margin-top:16px">See a doctor sooner if</h2><ul class="clean"><li>it bleeds, becomes an open sore, or grows quickly</li><li>new dark spots or lumps appear nearby</li>you feel unwell, or glands near the spot become swollen</li></ul></div>
+    <div class="box note"><strong>Medical disclaimer.</strong> This tool is not a medical diagnosis and cannot replace a clinician. This screening model can miss cancers. It was trained on smartphone and dermatoscope images and tested on smartphone photos from one clinic, mostly of people with lighter skin. It is weaker for melanoma. Any suspicious lesion must be evaluated in person by a qualified healthcare professional.</div>
+    <div class="navrow"><button class="btn sec" data-act="back">Edit answers</button><button class="btn" data-act="restart">Start new assessment</button></div></section>`;
+}
+
+// ---- follow-up tracker ----
+const FIRST_KEY = 'skinnova.firstSeen';
+function trackView() {
+  if (!S.a.tFirst) { try { S.a.tFirst = localStorage.getItem(FIRST_KEY) || S.a.when || ''; } catch (e) { S.a.tFirst = S.a.when || ''; } }
+  const f = S.a.tFirst, base = S.img.find(i => i.label === 'Close-up') || S.img[0];
+  const choice = (id, opts) => `<div class="opts">${opts.map(o => `<label class="opt"><input type="radio" name="${id}" data-q="${id}" value="${o}" ${S.a[id] === o ? 'checked' : ''}><span>${o}</span></label>`).join('')}</div>`;
+  return `<section class="card"><h1 id="h" tabindex="-1">Follow-up and healing tracker</h1><p class="mute">Check in on a wound or lesion you have assessed before.</p>
+    <fieldset><legend>When did it first appear or happen?</legend><input type="date" data-q="tFirst" max="${iso(TODAY)}" value="${f}" aria-describedby="dayOut"><p id="dayOut" class="small" aria-live="polite" style="margin-top:8px"></p>
+      <label class="opt" style="display:inline-block"><input type="checkbox" data-q="tOk" ${S.a.tOk ? 'checked' : ''}><span>This date is correct</span></label></fieldset>
+    <fieldset><legend>Compared with last time, is it smaller, the same, or bigger?</legend>${choice('tSize', ['Smaller', 'Same', 'Bigger'])}</fieldset>
+    <fieldset><legend>Is the redness spreading, or is there new pus or smell?</legend>${choice('tInfect', YN)}</fieldset>
+    <fieldset><legend>Compare with your baseline photo</legend><div class="cols"><div><p class="small mute">Baseline photo</p>${base ? `<figure><img src="${base.url}" alt="Baseline photo"></figure>` : '<div class="ph">No baseline photo yet</div>'}</div>
+      <div><p class="small mute">${SLOTS.follow}</p><div data-slot="follow"></div></div></div></fieldset>
+    <div id="tsum" aria-live="polite"></div><div class="navrow"><button class="btn sec" data-act="home">Back to start</button></div></section>`;
+}
+function paintTrack() {
+  const f = S.a.tFirst, out = $('#dayOut'), sum = $('#tsum'); if (!sum) return;
+  const valid = f && daysSince(f) >= 0, day = valid ? daysSince(f) + 1 : null;
+  if (out) out.textContent = valid ? `Day ${day} of healing` : 'Choose the date to see the day of healing.';
+  let html = '';
+  if (S.a.tInfect === 'Yes') html = `<div class="box alert"><strong>Possible infection. Seek medical care today.</strong> Spreading redness, new pus or a new smell can mean the infection is getting worse. Contact a doctor or urgent care centre now. Go to emergency care if you have fever, chills or red streaks.</div>`;
+  else if (valid && S.a.tSize) {
+    const msg = { Smaller: 'It is getting smaller, which is the expected direction. Keep it clean and protected.', Same: day > 14 ? 'It has not changed after more than 14 days. Book a clinician review because slow healing needs a check.' : 'No change yet. Many wounds take a couple of weeks, so check again in a few days.', Bigger: 'A larger wound or lesion needs a clinician’s review. Book an appointment soon.' }[S.a.tSize];
+    html = `<div class="box ${S.a.tSize === 'Bigger' ? 'warn' : 'note'}"><strong>Day ${day}.</strong> ${msg}${S.a.tOk ? '' : ' Confirm the date above so the day count is reliable.'}</div>`;
+  }
+  sum.innerHTML = html;
+}
+
+// ---- rendering and events ----
+function render() {
+   const tabs = [['home', 'Home'], ['assess', 'New assessment'], ['track', 'Follow-up tracker']];
+  $('#nav').innerHTML = tabs.map(([m, t]) => `<button data-nav="${m}" ${S.mode === m ? 'aria-current="page"' : ''}>${t}</button>`).join('');
+  let html;
+  if (S.urgent) html = urgentView();
+  else if (S.mode === 'home') html = homeView();
+  else if (S.mode === 'track') html = trackView();
+  else { const st = steps(); html = S.step >= st.length ? resultView() : stepView(st[S.step], S.step, st.length); }
+  $('#main').innerHTML = html;
+  drawSlots(); drawGallery(); drawBody(); paintPain(); paintTrack(); renderCropReminder(); renderCropOverlay();
+  $('#h')?.focus(); window.scrollTo(0, 0);
+}
+function renderCropReminder() {
+  $('#cropReminder')?.remove();
+  const im = S.cropReminder && S.img.find(x => x.id === S.cropReminder.photoId);
+  if (!im || im.crop || !isMolePath()) { S.cropReminder = null; return; }
+  const overlay = document.createElement('div'); overlay.id = 'cropReminder'; overlay.className = 'crop-overlay';
+  overlay.innerHTML = '<div class="crop-dialog" role="dialog" aria-modal="true" aria-labelledby="cropReminderTitle"><h2 id="cropReminderTitle">Crop to the spot for a more reliable photo analysis.</h2><p class="crop-help">The photo model works best when the spot fills most of the image.</p><div class="crop-actions"><button type="button" class="btn sec" data-crop-anyway>Analyse the whole photo anyway</button><button type="button" class="btn" data-crop-now>Crop now</button></div></div>';
+  document.body.append(overlay);
+}
+function reset() {
+  S.img.forEach(dropCrop);
+  [...S.img, S.follow].forEach(i => i && URL.revokeObjectURL(i.url));
+  clearPred();
+  closeCrop();
+  Object.assign(S, { step: 0, a: {}, img: [], follow: null, urgent: null, skipHealth: false, whenMode: undefined, cropReminder: null, wholePhotoAnalysedId: null });
+}
+const msg = t => { const m = $('#msg'); if (m) m.textContent = t; };
+function setWhen(v) { S.a.when = v && daysSince(v) >= 0 ? v : ''; if (S.a.when) S.a.tFirst = S.a.when; }
+
+function withTimeout(promise, milliseconds, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), milliseconds);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function onField(e) {
+  const t = e.target, id = t.dataset.q;
+  if (t.name === 'whenMode') { S.whenMode = t.value; $('#whenDate').hidden = t.value !== 'date'; $('#whenDays').hidden = t.value !== 'days'; return; }
+  if (t.name === 'view') { S.view = t.value; drawBody(); return; }
+  if (!id) return;
+  if (t.type === 'checkbox' && id !== 'tOk') {
+    const none = ['None', 'Neither'].includes(t.value), group = [...document.querySelectorAll(`input[data-q="${id}"]`)];
+    group.forEach(g => { if (g !== t && (none ? t.checked : ['None', 'Neither'].includes(g.value))) g.checked = false; });
+    S.a[id] = group.filter(g => g.checked).map(g => g.value);
+  } else if (t.type === 'checkbox') S.a.tOk = t.checked;
+  else if (id === 'pain') { S.a.pain = +t.value; paintPain(); }
+  else if (id === 'whenDate') setWhen(t.value);
+  else if (id === 'whenDays') { const n = parseInt(t.value, 10); setWhen(n >= 0 && n <= 3650 ? daysAgoIso(n) : ''); }
+  else if (id === 'tFirst') { S.a.tFirst = t.value; try { localStorage.setItem(FIRST_KEY, t.value); } catch (err) { /* storage unavailable */ } }
+  else if (id === 'location') { S.a.location = t.value; paintBody(); }
+  else S.a[id] = t.value;
+  if (id === 'problem') clearPred();
+  if (/^s\d$/.test(id) && t.value === 'Yes') { S.urgent = id; render(); return; }
+  if (S.mode === 'track') paintTrack();
+}
+const imgError = f => !f.type.startsWith('image/') ? 'not an image file' : f.size > MAX_IMG_MB * 1048576 ? `larger than ${MAX_IMG_MB} MB` : '';
+function nextLabel() {
+  const has = t => S.img.some(i => i.label === t);
+  return !has('Close-up') ? 'Close-up' : !has('Wider View') ? 'Wider View' : 'Additional Photograph';
+}
+function addImgs(files) {
+  const errs = new Set();
+  [...files].forEach(f => {
+    const err = imgError(f);
+    if (err) errs.add(`${f.name}: ${err}.`);
+    else if (S.img.length >= MAX_IMAGES) errs.add(`You can add up to ${MAX_IMAGES} photographs.`);
+    else S.img.push({ id: ++S.imgSeq, url: URL.createObjectURL(f), name: f.name, label: nextLabel(), file: f });
+  });
+  clearPred(); msg([...errs].join(' ')); drawGallery();
+}
+function replaceImg(id, f) {
+  const im = S.img.find(i => i.id === id), err = f ? imgError(f) : 'no file';
+  if (!im || err) { if (f) msg(`${f.name}: ${err}.`); return; }
+  dropCrop(im); URL.revokeObjectURL(im.url); im.url = URL.createObjectURL(f); im.name = f.name; im.file = f; S.wholePhotoAnalysedId = null;
+  clearPred(); msg(''); drawGallery();
+}
+function removeImg(id) {
+  const i = S.img.findIndex(x => x.id === id); if (i < 0) return;
+  dropCrop(S.img[i]); URL.revokeObjectURL(S.img[i].url); S.img.splice(i, 1); if (S.wholePhotoAnalysedId === id) S.wholePhotoAnalysedId = null; clearPred(); msg(''); drawGallery();
+}
+function setFollow(f) {
+  const err = imgError(f); if (err) return msg(`${f.name}: ${err}.`);
+  if (S.follow) URL.revokeObjectURL(S.follow.url);
+  S.follow = { url: URL.createObjectURL(f), name: f.name };
+  msg(''); drawSlots(); $('#rm-follow')?.focus();
+}
+function next() {
+  const st = steps()[S.step], miss = missing(st);
+  if (miss.length) { msg(`Please answer: ${miss.slice(0, 3).join('; ')}${miss.length > 3 ? ` and ${miss.length - 3} more` : ''}.`); return; }
+  if (S.step === steps().length - 1 && isMolePath()) {
+    const im = selectedPhoto();
+    if (im && !im.crop && S.wholePhotoAnalysedId !== im.id) { S.cropReminder = { photoId: im.id }; renderCropReminder(); return; }
+  }
+  if (st.optional) S.skipHealth = false;
+  S.step++;
+  if (S.step >= steps().length) runPredict();
+  render();
+}
+const ACTS = {
+  start() { S.mode = 'assess'; reset(); render(); },
+  track() { S.mode = 'track'; S.urgent = null; render(); },
+  home() { S.mode = 'home'; render(); },
+  restart() { reset(); S.mode = 'assess'; render(); },
+  undo() { S.a[S.urgent] = undefined; S.urgent = null; S.step = 0; render(); },
+  back() { if (S.step === 0) S.mode = 'home'; else { if (S.step >= steps().length) clearPred(); S.step--; } render(); },
+  skip() { S.skipHealth = true; HEALTH.forEach(x => { S.a[x.id] = undefined; }); S.step++; render(); },
+  next,
+  testMoleFallback: async function(file) {
+    S.a = { problem: 'Mole or spot' };
+    S.img = [{ id: ++S.imgSeq, url: URL.createObjectURL(file), name: file.name, label: 'Close-up', file }];
+    S.mode = 'assess';
+    S.step = steps().length;
+    await runPredict();
+    render();
+    return S.pred;
+  },
+};
+document.addEventListener('click', e => {
+  const act = e.target.closest('[data-act]'), nav = e.target.closest('[data-nav]'), rm = e.target.closest('[data-rm]'), reg = e.target.closest('[data-loc]'), crop = e.target.closest('[data-crop]');
+  if (e.target.closest('[data-crop-cancel]')) { closeCrop(); return; }
+  if (e.target.closest('[data-crop-use]')) { useCrop(); return; }
+  if (e.target.closest('[data-crop-now]')) { openCrop(S.cropReminder?.photoId); return; }
+  if (e.target.closest('[data-crop-anyway]')) { const im = S.cropReminder && S.img.find(x => x.id === S.cropReminder.photoId); S.cropReminder = null; if (im) S.wholePhotoAnalysedId = im.id; renderCropReminder(); next(); return; }
+  if (crop) { openCrop(+crop.dataset.crop); return; }
+  if (act) ACTS[act.dataset.act]?.();
+  else if (nav) { const m = nav.dataset.nav; if (m === 'assess' && S.mode !== 'assess') ACTS.start(); else if (m === 'assess') { S.urgent = null; render(); } else ACTS[m === 'home' ? 'home' : 'track'](); }
+  else if (rm) { if (S.follow) URL.revokeObjectURL(S.follow.url); S.follow = null; drawSlots(); }
+  else if (e.target.closest('[data-rmimg]')) removeImg(+e.target.closest('[data-rmimg]').dataset.rmimg);
+  else if (reg) { S.a.location = reg.dataset.loc; paintBody(); }
+});
+document.addEventListener('keydown', e => {
+  const reg = e.target.closest?.('[data-loc]');
+  if (reg && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); S.a.location = reg.dataset.loc; paintBody(); }
+});
+['input', 'change'].forEach(ev => document.addEventListener(ev, e => {
+  const t = e.target, d = t.dataset;
+  if (d.add || d.replace || d.img) {
+    if (ev !== 'change') return;
+    if (d.add) addImgs(t.files);
+    else if (d.replace) replaceImg(+d.replace, t.files[0]);
+    else if (t.files[0]) setFollow(t.files[0]);
+    t.value = '';
+  } else if (d.lbl) {
+    const im = S.img.find(i => i.id === +d.lbl); if (im && ev === 'change') { if (t.value === 'Close-up') S.img.filter(o => o !== im && o.label === 'Close-up').forEach(o => { dropCrop(o); o.label = 'Additional Photograph'; });
+      im.label = t.value; dropCrop(im); S.wholePhotoAnalysedId = null; clearPred(); drawGallery(); }
+  } else onField(e);
+}));
+document.addEventListener('dragover', e => { if (e.target.closest?.('[data-drop]')) e.preventDefault(); });
+document.addEventListener('drop', e => { const d = e.target.closest?.('[data-drop]'); if (d) { e.preventDefault(); if (d.dataset.drop === 'gallery') addImgs(e.dataTransfer.files); else if (e.dataTransfer.files[0]) setFollow(e.dataTransfer.files[0]); } });
+render();
+
+window.SkinnovaTest = {
+  preprocessPhoto,
+  ensureOnnxSession,
+  isMolePath: () => isMolePath(),
+  getState: () => ({ problem: S.a.problem, imageCount: S.img.length, pred: S.pred }),
+  testMoleFallback: async function(file) {
+    S.a = { problem: 'Mole or spot' };
+    S.img = [{ id: ++S.imgSeq, url: URL.createObjectURL(file), name: file.name, label: 'Close-up', file }];
+    S.mode = 'assess';
+    S.step = steps().length;
+    await runPredict();
+    render();
+    return S.pred;
+  }
+};
+ensureOnnxSession().catch(() => {}); // start downloading the model as soon as the site opens
+</script>
+</body>
+</html>
