@@ -437,6 +437,22 @@ const FACTORS = [
 function getWarningAnswers(a) {
   return WARNING_ANSWER_DEFS.filter(d => d.match(a)).map(d => ({ key: d.key, label: d.label(a) }));
 }
+function redFlags(a) {
+  const branch = BRANCH_OF[a.problem], today = [], soon = [];
+  if (branch === 'A') {
+    if (a.a_len === 'Over 3 cm') today.push('Wound is longer than 3 cm');
+    if (a.a_depth === 'Deep') today.push('Wound is deep');
+    if (a.a_close === 'No') today.push('Edges do not close on their own');
+    if (a.a_base === 'Yellow or slimy' || a.a_base === 'Black or dry') soon.push(`Wound base is ${a.a_base.toLowerCase()}`);
+    if (a.a_clean === 'Dirty') soon.push('Caused by a dirty object');
+    if (a.problem === 'Sore that won’t heal') soon.push('A sore that will not heal');
+  }
+  if (branch === 'B') {
+    if (a.b_move === 'No') soon.push('Cannot move the nearby joint or limb normally');
+    if (a.b_other === 'Yes') soon.push('Other unexplained bruises or frequent bleeding');
+  }
+  return { today, soon };
+}
 function decideAdvice({ answers = {}, isMole = false, pred = null, photoSource = '', factorCount = 0 }) {
   const warnings = getWarningAnswers(answers);
   const warningCount = warnings.length;
@@ -453,7 +469,14 @@ function decideAdvice({ answers = {}, isMole = false, pred = null, photoSource =
 
   if (!isMole) {
     why.push('No photo analysis was done (this problem type is assessed from answers only).');
-    if (factorCount >= MIN_WARNINGS_FOR_DOCTOR) {
+    const flags = redFlags(answers);
+    if (flags.today.length || flags.soon.length) {
+      const urgent = flags.today.length > 0;
+      level = urgent ? { ...ADVICE_LEVELS.SEE_DOCTOR, label: 'See a doctor today', boxCls: 'alert', color: 'var(--red)' } : ADVICE_LEVELS.SEE_DOCTOR;
+      subtitle = 'Based on your answers only. No photo analysis was done.';
+      text = urgent ? 'This wound may need stitches or other treatment. Please have a doctor or urgent care centre check it today.' : 'Your answers include a warning sign. Please have a healthcare professional check this.';
+      why.push(...flags.today, ...flags.soon);
+    } else if (factorCount >= MIN_WARNINGS_FOR_DOCTOR) {
       level = ADVICE_LEVELS.SEE_DOCTOR;
       subtitle = 'Based on your answers only. No photo analysis was done.';
       text = 'Your answers include several warning signs. Please have a healthcare professional assess this.';
@@ -742,11 +765,11 @@ function resultView() {
       ${r.reasons.length ? `<p class="small mute" style="margin:10px 0 4px">Notes on completeness:</p>${li(r.reasons)}` : ''}</div>
     ${statusBanner}
     <div class="cols card"><div><h2>Photo analysis</h2>${photoHtml}</div>
-      <div><h2>Your answers that mattered</h2>${r.factors.length ? li(r.factors) : `<p class="small">${hasModel ? 'None of your answers raised the risk on their own. See the photo analysis panel for the screening band.' : 'None of your answers raised the risk on their own.'}</p>`}
+      <div><h2>Your answers that mattered</h2>${(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]).length ? li(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]) : `<p class="small">${hasModel ? 'None of your answers raised the risk on their own. See the photo analysis panel for the screening band.' : 'None of your answers raised the risk on their own.'}</p>`}
       <p class="small mute" style="margin:12px 0 4px">Also recorded</p>${li(ctx)}</div></div>
     <div class="card"><h2>Recommended next steps</h2>${li(nextSteps)}
-      <h2 style="margin-top:16px">See a doctor sooner if</h2><ul class="clean"><li>it bleeds, becomes an open sore, or grows quickly</li><li>new dark spots or lumps appear nearby</li>you feel unwell, or glands near the spot become swollen</li></ul></div>
-    <div class="box note"><strong>Medical disclaimer.</strong> This tool is not a medical diagnosis and cannot replace a clinician. This screening model can miss cancers. It was trained on smartphone and dermatoscope images and tested on smartphone photos from one clinic, mostly of people with lighter skin. It is weaker for melanoma. Any suspicious lesion must be evaluated in person by a qualified healthcare professional.</div>
+      <h2 style="margin-top:16px">See a doctor sooner if</h2>${li(mole ? ['it bleeds, becomes an open sore, or grows quickly', 'new dark spots or lumps appear nearby', 'you feel unwell, or glands near the spot become swollen'] : ['bleeding does not stop with firm pressure', 'redness spreads, or you notice pus or a bad smell', 'you get a fever, or pain and swelling get worse'])}</div>
+    <div class="box note"><strong>Medical disclaimer.</strong> This tool is not a medical diagnosis and cannot replace a clinician.${mole ? ' This screening model can miss cancers. It was trained on smartphone and dermatoscope images and tested on smartphone photos from one clinic, mostly of people with lighter skin. It is weaker for melanoma. Any suspicious lesion must be evaluated in person by a qualified healthcare professional.' : ' If you are worried, see a qualified healthcare professional.'}</div>
     <div class="navrow"><button class="btn sec" data-act="back">Edit answers</button><button class="btn" data-act="restart">Start new assessment</button></div></section>`;
 }
 
