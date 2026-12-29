@@ -216,7 +216,7 @@ function steps() {
   }
   return [
     photos, problem,
-    { name: 'Safety check', title: 'Safety check', intro: 'Answer every question. If any answer is Yes, we will stop and tell you where to get care.', qs: SAFETY },
+    { name: 'Safety check', title: 'Safety check', intro: 'Answer every question. If something is severe, such as bleeding that will not stop, call 112 or get help now and do not wait to finish.', qs: SAFETY },
     { name: 'About the problem', title: 'About the problem', qs: rest },
     { name: 'Health history', title: 'Health history (optional)', intro: 'You can skip this section, though answering improves assessment accuracy.', qs: HEALTH, optional: 1 },
     b
@@ -391,7 +391,7 @@ function homeView() {
   return `<section class="card"><h1 id="h" tabindex="-1">Skin lesion, mole and wound triage</h1>
     <p>Add photographs, answer a short safety check, describe the problem, and get guidance on what to do next. Use follow-up mode to track a wound as it heals.</p>
     
-    <div class="navrow" style="justify-content:flex-start"><button class="btn" data-act="start">New assessment</button><button class="btn sec" data-act="track">Follow-up and healing tracker</button></div></section>`;
+    <div class="navrow" style="justify-content:flex-start"><button class="btn" data-act="start">New assessment</button><button class="btn sec" data-act="track">Follow-up and healing tracker</button></div></section>${checkCard()}`;
 }
 function urgentView() {
   const x = SAFETY.find(s => s.id === S.urgent);
@@ -462,6 +462,7 @@ function redFlags(a) {
   }
   return { today, soon };
 }
+const emergencyReasons = a => SAFETY.filter(x => a[x.id] === 'Yes').map(x => x.why);
 function decideAdvice({ answers = {}, isMole = false, pred = null, photoSource = '', factorCount = 0 }) {
   const warnings = getWarningAnswers(answers);
   const warningCount = warnings.length;
@@ -756,6 +757,66 @@ function moleView(d, a, p) {
     <div class="box note">This is not a diagnosis.${d.hasModel ? ' The photo check can miss skin cancer, including melanoma.' : ''}${d.hasModel && DARKER_TONES.includes(a.tone) ? ' The photo check may be less accurate on darker skin.' : ''}</div>
     <div class="navrow"><button class="btn sec" data-act="back">Edit answers</button><button class="btn" data-act="restart">Start new assessment</button></div></section>`;
 }
+// Pain relief information only, checked against NHS pages. No doses: the pack and a pharmacist give those.
+function medicineBox(a) {
+  if (!['Cut', 'Scrape', 'Burn', 'Bruise'].includes(a.problem) || emergencyReasons(a).length || redFlags(a).today.length) return '';
+  const child = a.age === 'Under 12' || a.age === '12–17';
+  const noIbuprofen = child || a.h2 === 'Yes' || (a.h3 || []).includes('Pregnant');
+  const items = [];
+  if (child) items.push('For anyone under 18, ask a pharmacist or doctor which painkiller to use and how much.');
+  else items.push('Paracetamol is usually the one to try first. Do not take it with other medicines that also contain paracetamol, and check the pack if you have liver problems.');
+  if (noIbuprofen && !child) items.push('Because of your answers, do not take ibuprofen unless a doctor or pharmacist says it is safe.');
+  if (!noIbuprofen) items.push('Ibuprofen is another option. Ask a pharmacist first if you have had a stomach ulcer, asthma, kidney or heart problems, or an allergy to aspirin or similar painkillers. Do not take it with other anti-inflammatory painkillers.');
+  items.push('Do not give aspirin to anyone under 16.');
+  if (a.problem === 'Burn') items.push('If a healing burn becomes itchy and dry, a pharmacist can suggest an emollient (moisturising) ointment.');
+  return `<div class="card"><h2>Pain relief from a pharmacy</h2><ul class="clean">${items.map(t => `<li>${t}</li>`).join('')}</ul>
+    <p class="small mute">These ease pain; they do not make healing faster. Follow the pack. This is not a prescription. Source: NHS (nhs.uk) pages on <a href="https://www.nhs.uk/conditions/cuts-and-grazes/" target="_blank" rel="noopener">cuts and grazes</a>, <a href="https://www.nhs.uk/medicines/ibuprofen-for-adults/" target="_blank" rel="noopener">ibuprofen</a> and <a href="https://www.nhs.uk/conditions/burns-and-scalds/recovery/" target="_blank" rel="noopener">burns</a>.</p></div>`;
+}
+const CHECK_KEY = 'skinnova.check';
+const HEALING = {
+  Cut: 'Usually starts to heal in a few days (NHS). New tissue keeps forming for about 3 weeks (MedlinePlus). Larger or deeper wounds take longer.',
+  Scrape: 'Usually starts to heal in a few days (NHS). New tissue keeps forming for about 3 weeks (MedlinePlus). Larger or deeper wounds take longer.',
+  Burn: 'Small burns often take around 2 weeks to heal (NHS). Larger or deeper burns need a doctor.',
+  Bruise: 'A bruise usually heals in about 2 weeks (MedlinePlus).'
+};
+function healingBox(a) {
+  if (!HEALING[a.problem] || emergencyReasons(a).length || redFlags(a).today.length) return '';
+  const slow = [];
+  if (a.h1 === 'Yes') slow.push('diabetes, weak immunity or poor circulation');
+  if ((a.h3 || []).includes('Smoker')) slow.push('smoking');
+  if (a.age === '65+') slow.push('older age');
+  if (/(lower leg|shin|calf|foot|ankle)/i.test(a.location || '')) slow.push('a wound on the lower leg or foot');
+  let scar = 'Possible. Deeper injuries are more likely to leave a scar.';
+  if (a.problem === 'Bruise') scar = 'Not expected, because a bruise does not break the skin.';
+  else if (a.problem !== 'Burn' && a.a_depth === 'Shallow') scar = 'Unlikely. Injuries to only the top layer of skin usually do not scar.';
+  if (a.problem !== 'Bruise' && DARKER_TONES.includes(a.tone)) scar += ' Darker skin is more likely to form raised scars (keloids).';
+  return `<div class="card"><h2>Healing and scar</h2><p><strong>Healing:</strong> ${HEALING[a.problem]}</p>
+    ${slow.length ? `<p><strong>It may take longer</strong> because of ${slow.join(', ')}.</p>` : ''}
+    <p><strong>Scar:</strong> ${scar}</p>
+    <p class="small mute">These are estimates, not promises. Sources: <a href="https://medlineplus.gov/ency/patientinstructions/000741.htm" target="_blank" rel="noopener">MedlinePlus wound healing</a>, <a href="https://www.nhs.uk/conditions/burns-and-scalds/recovery/" target="_blank" rel="noopener">NHS burns</a>.</p>
+    <button class="btn" data-check="save">Remind me to check in 2 days</button></div>`;
+}
+function readCheck() { try { return JSON.parse(localStorage.getItem(CHECK_KEY)); } catch (err) { return null; } }
+function checkCard() {
+  const c = readCheck();
+  if (!c) return '';
+  const due = new Date(c.saved + 2 * 86400000).toLocaleDateString();
+  return `<section class="card" id="checkCard"><h2>2-day check: ${esc(c.problem)}</h2><p>Check on or after ${due}. Compared with before, how is it?</p>
+    <div class="navrow" style="justify-content:flex-start"><button class="btn sec" data-check="better">Better</button><button class="btn sec" data-check="same">About the same</button><button class="btn sec" data-check="worse">Worse</button></div>
+    <p class="small">Fever, pus, spreading redness or more pain count as “Worse”.</p><p id="checkOut" aria-live="polite"></p></section>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-check]');
+  if (!b) return;
+  const what = b.dataset.check;
+  if (what === 'save') {
+    try { localStorage.setItem(CHECK_KEY, JSON.stringify({ problem: S.a.problem, saved: Date.now() })); b.textContent = 'Saved. Open this site in 2 days.'; }
+    catch (err) { b.textContent = 'Could not save. Please set a reminder on your phone.'; }
+    return;
+  }
+  const msg = { better: 'Good sign. Keep it clean and check again if anything changes.', same: 'Keep caring for it and check again in 2 days. See a doctor if it is still not improving.', worse: 'Please see a doctor today. If you feel very unwell, get emergency care.' };
+  document.getElementById('checkOut').textContent = msg[what];
+});
 function resultView() {
   const a = S.a, r = assess(), ago = a.when ? daysSince(a.when) : null, mole = isMolePath();
   const ctx = [a.problem && `Problem: ${a.problem}`, a.location && `Location: ${a.location}`, ago !== null && `First noticed ${ago} day${ago === 1 ? '' : 's'} ago`, a.age && `Age range: ${a.age}`, a.tone && `Skin tone: ${a.tone}`, a.photoSource && `Photo source: ${a.photoSource}`, `Photographs added: ${S.img.length}`].filter(Boolean);
@@ -767,6 +828,14 @@ function resultView() {
   }
   const p = mole ? S.pred : null;
   const d = decideAdvice({ answers: a, isMole: mole, pred: p, photoSource: a.photoSource || '', factorCount: r.factors.length });
+  const emergency = mole ? [] : emergencyReasons(a);
+  if (emergency.length) {
+    d.headline = 'Get medical care now';
+    d.boxCls = 'alert'; d.color = 'var(--red)';
+    d.text = 'Go to an emergency department or urgent care centre now, or call 112. Tell them about any health problems, such as diabetes, or blood-thinning medicine.';
+    if (a.s1 === 'Yes') d.text += ' Keep pressing firmly on the wound with a clean cloth.';
+    d.why = [...emergency, ...d.why];
+  }
   if (mole) return moleView(d, a, p);
   const hasModel = d.hasModel;
   const notSureNote = mole && a.problem === 'Not sure'
@@ -808,6 +877,7 @@ function resultView() {
     <div class="cols card"><div><h2>Photo analysis</h2>${photoHtml}</div>
       <div><h2>Your answers that mattered</h2>${(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]).length ? li(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]) : `<p class="small">${hasModel ? 'None of your answers raised the risk on their own. See the photo analysis panel for the screening band.' : 'None of your answers raised the risk on their own.'}</p>`}
       <p class="small mute" style="margin:12px 0 4px">Also recorded</p>${li(ctx)}</div></div>
+    ${mole ? '' : healingBox(a) + medicineBox(a)}
     <div class="card"><h2>Recommended next steps</h2>${li(nextSteps)}
       <h2 style="margin-top:16px">See a doctor sooner if</h2>${li(mole ? ['it bleeds, becomes an open sore, or grows quickly', 'new dark spots or lumps appear nearby', 'you feel unwell, or glands near the spot become swollen'] : ['bleeding does not stop with firm pressure', 'redness spreads, or you notice pus or a bad smell', 'you get a fever, or pain and swelling get worse'])}</div>
     <div class="box note"><strong>Medical disclaimer.</strong> This tool is not a medical diagnosis and cannot replace a clinician.${mole ? ' This screening model can miss cancers. It was trained on smartphone and dermatoscope images and tested on smartphone photos from one clinic, mostly of people with lighter skin. It is weaker for melanoma. Any suspicious lesion must be evaluated in person by a qualified healthcare professional.' : ' If you are worried, see a qualified healthcare professional.'}</div>
@@ -898,8 +968,7 @@ function onField(e) {
   else if (id === 'location') { S.a.location = t.value; paintBody(); }
   else S.a[id] = t.value;
   if (id === 'problem') clearPred();
-  if (/^s\d$/.test(id) && t.value === 'Yes') { S.urgent = id; render(); return; }
-  if (S.mode === 'track') paintTrack();
+    if (S.mode === 'track') paintTrack();
 }
 const imgError = f => !f.type.startsWith('image/') ? 'not an image file' : f.size > MAX_IMG_MB * 1048576 ? `larger than ${MAX_IMG_MB} MB` : '';
 function nextLabel() {
