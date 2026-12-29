@@ -146,6 +146,9 @@ const BRANCH = {
     q('m_bleed', 'Is it bleeding, crusting, ulcerated, or not healing?', YN),
     q('m_itch', 'Is it itchy or painful?', YN),
     q('m_diff', 'Is it a different colour or look from your other moles?', YN),
+    q('m_asym', 'If you draw a line through the middle, do the two halves look different?', YNN),
+    q('m_border', 'Is the edge uneven, jagged or blurry?', YNN),
+    q('m_colour', 'Does it have more than one colour (for example brown, black, red or white)?', YNN),
     q('m_size', 'Is it larger than about 6 mm (a pencil eraser)?', YNN),
     q('m_sun', 'Any history of heavy sun exposure, sunburns, or tanning beds?', YN),
     q('m_fam', 'Has anyone in your family had melanoma or skin cancer?', YNN),
@@ -413,6 +416,9 @@ const WARNING_ANSWER_DEFS = [
   { key: 'itch',   match: a => a.m_itch === 'Yes',   label: () => 'Itchy or painful' },
   { key: 'dur',    match: a => ['New', 'Under 1 yr'].includes(a.m_dur), label: a => `Appeared ${a.m_dur === 'New' ? 'recently' : 'within the last year'}` },
   { key: 'diff',   match: a => a.m_diff === 'Yes',   label: () => 'Different colour or look from your other moles' },
+  { key: 'asym',   match: a => a.m_asym === 'Yes',   label: () => 'The two halves look different' },
+  { key: 'border', match: a => a.m_border === 'Yes', label: () => 'Uneven or blurry edge' },
+  { key: 'colour', match: a => a.m_colour === 'Yes', label: () => 'More than one colour' },
   { key: 'size',   match: a => a.m_size === 'Yes',   label: () => 'Larger than about 6 mm' },
   { key: 'fam',    match: a => a.m_fam === 'Yes',    label: () => 'Family history of melanoma or skin cancer' },
   { key: 'prior',  match: a => a.m_prior === 'Yes',  label: () => 'Previous skin cancer' }
@@ -425,6 +431,9 @@ const FACTORS = [
   a => a.m_itch === 'Yes' && 'Itchy or painful',
   a => a.m_diff === 'Yes' && 'Looks different from your other moles',
   a => a.m_size === 'Yes' && 'Larger than about 6 mm',
+  a => a.m_asym === 'Yes' && 'The two halves look different',
+  a => a.m_border === 'Yes' && 'Uneven or blurry edge',
+  a => a.m_colour === 'Yes' && 'More than one colour',
   a => a.m_sun === 'Yes' && 'History of heavy sun exposure, sunburn or tanning beds',
   a => a.m_fam === 'Yes' && 'Family history of melanoma or skin cancer',
   a => a.m_prior === 'Yes' && 'Previous skin cancer',
@@ -563,7 +572,10 @@ function assess() {
   return { reasons, factors: FACTORS.map(f => f(a)).filter(Boolean) };
 }
 let onnxSession = null;
-const ONNX_CUTOFF = 0.20;
+const ONNX_CUTOFF = 0.198;
+// Order matches new_model.json. The first four are cancers or pre-cancers.
+const TYPE_NAMES = ['melanoma (a skin cancer)', 'basal cell skin cancer', 'squamous cell skin cancer', 'a pre-cancer (actinic keratosis)', 'an ordinary mole', 'a harmless age spot', 'another harmless spot'];
+const TYPE_MIN_CONFIDENCE = 0.8;
 
 let onnxLoading = null;
 function ensureOnnxSession() {
@@ -572,7 +584,7 @@ function ensureOnnxSession() {
     if (!window.ort) throw new Error('The browser analysis library could not be loaded.');
     ort.env.wasm.wasmPaths = new URL('./vendor/onnxruntime-web/', document.baseURI).href;
     ort.env.wasm.numThreads = 1;
-    onnxSession = await ort.InferenceSession.create('./best_model.onnx', { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    onnxSession = await ort.InferenceSession.create('./new_model.onnx', { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
     return onnxSession;
   })();
   onnxLoading.catch(() => { onnxLoading = null; });
@@ -689,7 +701,11 @@ async function runPredict() {
     const tensor = new ort.Tensor('float32', input, [1, 3, 224, 224]);
     const output = await session.run({ input: tensor });
     if (runId !== S.predRunId) return;
-    const score = Number(output.score.data[0]);
+    const probs = Array.from(output.probs.data, Number);
+    if (probs.length !== TYPE_NAMES.length || !probs.every(Number.isFinite)) throw new Error('The photo could not be analysed.');
+    const score = probs.slice(0, 4).reduce((sum, v) => sum + v, 0);
+    const top = probs.indexOf(Math.max(...probs));
+    const typeName = probs[top] > TYPE_MIN_CONFIDENCE ? TYPE_NAMES[top] : '';
     if (!Number.isFinite(score)) throw new Error('The photo could not be analysed.');
     const flagged = score > ONNX_CUTOFF;
     S.pred = {
@@ -697,6 +713,7 @@ async function runPredict() {
       band: flagged ? 'needs_attention' : 'lower_risk',
       flagged,
       score,
+      typeName,
       cutoff: ONNX_CUTOFF,
       photoName: im.name,
       photoLabel: im.label,
@@ -716,6 +733,29 @@ async function runPredict() {
     }
   }
 }
+function moleView(d, a, p) {
+  const [title, when] = {
+    high_priority: ['See a skin doctor soon', 'Book a visit within the next 2 weeks.'],
+    needs_attention: ['Get this spot checked', 'Book a doctor’s visit in the next few weeks.'],
+    see_doctor: ['See a doctor', 'Book a doctor’s visit in the next few weeks.'],
+    keep_watching: ['Keep watching', 'Look at it once a month. See a doctor if anything changes.']
+  }[d.level.key];
+  const photo = d.hasModel
+    ? (p.flagged ? 'The photo shows signs that a doctor should check.' : 'The photo check did not pick up warning signs. It can still miss skin cancer.')
+    : p && p.status === 'error' ? 'We could not check the photo. This advice uses your answers only.'
+    : 'No close-up photo was checked. This advice uses your answers only.';
+  const list = arr => `<ul class="clean">${arr.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  const signs = d.warnings.map(w => w.label);
+  return `<section><h1 id="h" tabindex="-1" style="margin-bottom:16px">Your result</h1>
+    <div class="box ${d.boxCls}"><div class="conf" style="color:${d.color}">${title}</div><p style="margin:8px 0 0">${when}</p></div>
+    <div class="card"><h2>Your photo</h2><p>${photo}</p>${d.hasModel ? `<figure><img src="${p.preview}" alt="The picture that was checked"></figure><p style="font-size:1.15em;margin:8px 0"><strong>Cancer warning signs in the photo: ${p.flagged ? 'Found' : 'Not found'}</strong></p><p>${p.flagged ? 'This does not mean it is cancer. About 2 in 3 harmless spots also get this warning.' : 'This does not rule out cancer.'}</p><p><strong>Type:</strong> ${p.typeName ? `looks most like ${p.typeName}. This can be wrong.` : 'not clear from this photo. A doctor can tell.'}</p><p>In testing on photos it had not learned from, this check caught about 98 in 100 cancers and pre-cancers, and about 89 in 100 melanomas.</p>` : ''}
+      <h2 style="margin-top:16px">Warning signs you told us</h2>${signs.length ? list(signs) : '<p>None.</p>'}</div>
+    <div class="card"><h2>Recommended next steps</h2>${list(['See a GP or skin doctor if the photo or your answers show warning signs.', 'The doctor may look with a magnifying tool and, if needed, take a small sample (biopsy).', 'Do not try to cut, burn, freeze or scrape it off at home.', 'Take dated photos with a ruler beside the spot and bring them to the visit.'])}
+      <h2 style="margin-top:16px">See a doctor sooner if</h2>${list(['It bleeds, becomes an open sore, or grows quickly.', 'New dark spots or lumps appear nearby.', 'You feel unwell, or glands near the spot become swollen.'])}
+      <h2 style="margin-top:16px">Can it be treated?</h2><p style="margin:0">Most skin cancers can be treated well when found early. Only a doctor can tell what this spot is.</p></div>
+    <div class="box note">This is not a diagnosis.${d.hasModel ? ' The photo check can miss skin cancer, including melanoma.' : ''}${d.hasModel && DARKER_TONES.includes(a.tone) ? ' The photo check may be less accurate on darker skin.' : ''}</div>
+    <div class="navrow"><button class="btn sec" data-act="back">Edit answers</button><button class="btn" data-act="restart">Start new assessment</button></div></section>`;
+}
 function resultView() {
   const a = S.a, r = assess(), ago = a.when ? daysSince(a.when) : null, mole = isMolePath();
   const ctx = [a.problem && `Problem: ${a.problem}`, a.location && `Location: ${a.location}`, ago !== null && `First noticed ${ago} day${ago === 1 ? '' : 's'} ago`, a.age && `Age range: ${a.age}`, a.tone && `Skin tone: ${a.tone}`, a.photoSource && `Photo source: ${a.photoSource}`, `Photographs added: ${S.img.length}`].filter(Boolean);
@@ -727,6 +767,7 @@ function resultView() {
   }
   const p = mole ? S.pred : null;
   const d = decideAdvice({ answers: a, isMole: mole, pred: p, photoSource: a.photoSource || '', factorCount: r.factors.length });
+  if (mole) return moleView(d, a, p);
   const hasModel = d.hasModel;
   const notSureNote = mole && a.problem === 'Not sure'
     ? (hasModel ? '<p class="small" style="margin:8px 0 0">The photo analysis assumes this is a mole or spot. If it is not, use the answers-based advice.</p>' : '<p class="small mute" style="margin:8px 0 0">If this may not be a mole or spot, use the answers-based advice.</p>')
