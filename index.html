@@ -74,6 +74,10 @@ footer{color:var(--mute);font-size:14px;padding:8px 0 24px}
 .crop-canvas{display:block;max-width:100%;margin:12px auto;border:1px solid var(--line);touch-action:none;cursor:move}
 .crop-help{margin:0;color:var(--mute);font-size:14px}.crop-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}
 @media(max-width:560px){.cols,.bodywrap{grid-template-columns:1fr}.card{padding:16px}.cards .opt{flex-basis:100%}svg{margin:0 auto;display:block}}
+@media(max-width:560px){.crop-overlay{padding:8px}.crop-dialog{max-height:calc(100vh - 16px);padding:16px}.crop-actions{display:grid;grid-template-columns:1fr}.crop-actions .btn{width:100%;justify-content:center}}
+@media(max-width:560px){fieldset{margin-bottom:20px}.navrow{position:relative;z-index:2;margin-top:16px;padding-bottom:8px}.navrow .btn{min-height:44px}}
+.photo-confirm{position:relative;z-index:20}.photo-confirm-actions{display:flex;flex-wrap:wrap;gap:8px;position:relative;z-index:30}.photo-confirm-actions button{position:relative;z-index:31}
+@media(max-width:560px){.photo-confirm-actions{display:grid;grid-template-columns:1fr}.photo-confirm-actions button{width:100%}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 </style>
 </head>
@@ -100,6 +104,18 @@ const SAFETY = [
   q('s4', 'Do you have fever, chills, spreading redness, red streaks, or pus?', YN, { why: 'These can be signs of a spreading infection.' }),
   q('s5', 'Is it on the face, eye, genitals, or over a joint, or are you losing feeling or movement nearby?', YN, { why: 'These areas, and any loss of feeling or movement, need in-person assessment.' }),
   q('s6', 'Did it follow a serious accident, fall from height, or head injury?', YN, { why: 'Serious accidents can cause injuries that are not visible on the skin.' })
+];
+const RASH_SAFETY = [
+  q('r1', 'Is your lip, face or throat swelling?', YN, { why: 'Facial or throat swelling can block the airway and needs emergency care.' }),
+  q('r2', 'Are you having trouble breathing or swallowing?', YN, { why: 'Breathing or swallowing trouble needs emergency care.' }),
+  q('r3', 'Does the rash not fade when you press a clear glass firmly against it?', YN, { why: 'A rash that does not fade when pressed can be a sign of a serious infection.' }),
+  q('r4', 'Do you have a fever and feel very unwell?', YN, { why: 'A fever with feeling very unwell can mean a serious infection.' })
+];
+const BURN_SAFETY = [
+  q('b1', 'Is the burn deep, white or charred, or is it a large burn?', YN, { why: 'A deep, white, charred or large burn needs urgent in-person assessment.' }),
+  q('b2', 'Is the burn on the face, hands, feet, genitals or over a joint?', YN, { why: 'Burns in these areas need urgent in-person assessment.' }),
+  q('b3', 'Was it caused by electricity or chemicals, or did you breathe in smoke or hot fumes?', YN, { why: 'Electrical, chemical and inhalation burns can cause hidden injury.' }),
+  q('b4', 'Are you having trouble breathing, feeling faint or feeling very unwell?', YN, { why: 'Breathing trouble or severe illness after a burn needs emergency care.' })
 ];
 const COMMON = [
   q('problem', 'What best describes the problem?', ['Cut', 'Scrape', 'Bruise', 'Burn', 'Sore that won’t heal', 'Mole or spot', 'Rash', 'Not sure'], { cards: 1, hint: 'Choose “Not sure” and we will ask the mole and spot questions.' }),
@@ -153,8 +169,16 @@ const BRANCH = {
     q('m_sun', 'Any history of heavy sun exposure, sunburns, or tanning beds?', YN),
     q('m_fam', 'Has anyone in your family had melanoma or skin cancer?', YNN),
     q('m_prior', 'Have you had skin cancer before?', YN)] }
+  ,
+  E: { name: 'Burn details', title: 'About the burn', qs: [
+    q('e_burn_size', 'How large is the burn area?', ['Smaller than a palm', 'About a palm or larger']),
+    q('e_burn_depth', 'Does it have white or charred areas, or does it look deep?', YN),
+    q('e_burn_blister', 'Are there blisters or an open raw area?', YN),
+    q('e_burn_location', 'Is it on the face, hands, feet, genitals or over a joint?', YN),
+    q('e_burn_clean', 'Did you cool it with clean running cool water and remove jewellery or tight clothing nearby?', YN)
+  ] }
 };
-const BRANCH_OF = { Cut: 'A', Scrape: 'A', Burn: 'A', 'Sore that won’t heal': 'A', Bruise: 'B', Rash: 'D' };
+const BRANCH_OF = { Cut: 'A', Scrape: 'A', Burn: 'E', 'Sore that won’t heal': 'A', Bruise: 'B', Rash: 'D' };
 BRANCH.D = { name: 'Rash details', title: 'About the rash', qs: [
   q('e_itch', 'Is it itchy?', ['Yes', 'No']),
   q('e_dry', 'Is the skin dry, scaly, cracked or rough?', ['Yes', 'No']),
@@ -176,7 +200,7 @@ const DARKER_SKIN_NOTICE = 'The photos used to train and test this tool were mos
 const DARKER_TONES = ['Type IV', 'Type V', 'Type VI'];
 const SLOTS = { follow: 'New follow-up photo' };
 
-const S = { mode: 'home', step: 0, a: {}, img: [], imgSeq: 0, follow: null, urgent: null, skipHealth: false, view: 'front', pred: null, predLoading: false, predRunId: 0, cropEditor: null, cropReminder: null, wholePhotoAnalysedId: null };
+const S = { mode: 'home', step: 0, a: {}, img: [], imgSeq: 0, follow: null, urgent: null, skipHealth: false, view: 'front', pred: null, predLoading: false, predRunId: 0, cropEditor: null, cropReminder: null, wholePhotoAnalysedId: null, photoConfirmedIds: {}, photoRejectedIds: {} };
 const isMolePath = () => ['Mole or spot', 'Not sure'].includes(S.a.problem);
 const selectedPhoto = () => S.img.find(i => i.label === 'Close-up') || null;
 function clearPred() { S.pred = null; S.predLoading = false; S.predRunId++; }
@@ -221,8 +245,24 @@ function steps() {
   const rest = COMMON.filter(x => x.id !== 'problem');
   if (mole) {
     // Mole path: only the questions the photo analysis and advice rules actually use.
-    return [photos, problem, { name: 'About the spot', title: 'About the spot', qs: rest.filter(x => MOLE_COMMON_IDS.has(x.id)) }, b];
+    const moleCommon = { name: 'About the spot', title: 'About the spot', qs: rest.filter(x => MOLE_COMMON_IDS.has(x.id)) };
+    if (S.a.problem === 'Not sure') return [photos, problem, { name: 'Safety check', title: 'Safety check', intro: 'Answer every wound-safety question. Yes or uncertain serious injury answers need urgent or in-person assessment.', qs: SAFETY }, moleCommon, b];
+    return [photos, problem, moleCommon, b];
   }
+  if (S.a.problem === 'Rash') return [
+    photos, problem,
+    { name: 'Rash safety', title: 'Rash safety check', intro: 'Answer these urgent rash questions now.', qs: RASH_SAFETY },
+    { name: 'About the problem', title: 'About the rash', qs: rest },
+    { name: 'Health history', title: 'Health history (optional)', intro: 'You can skip this section, though answering improves assessment accuracy.', qs: HEALTH, optional: 1 },
+    b
+  ];
+  if (S.a.problem === 'Burn') return [
+    photos, problem,
+    { name: 'Safety check', title: 'Burn safety check', intro: 'Answer these urgent burn questions now.', qs: BURN_SAFETY },
+    { name: 'About the problem', title: 'About the burn', qs: rest },
+    { name: 'Health history', title: 'Health history (optional)', intro: 'You can skip this section, though answering improves assessment accuracy.', qs: HEALTH, optional: 1 },
+    b
+  ];
   return [
     photos, problem,
     { name: 'Safety check', title: 'Safety check', intro: 'Answer every question. If something is severe, such as bleeding that will not stop, call 112 or get help now and do not wait to finish.', qs: SAFETY },
@@ -371,7 +411,7 @@ async function useCrop() {
   im.crop = { url: URL.createObjectURL(blob), file: new File([blob], im.name.replace(/\.[^.]+$/, '') + '-crop.jpg', { type: 'image/jpeg' }), rect: { ...ed.rect }, width: side, height: side };
   S.wholePhotoAnalysedId = null; clearPred(); closeCrop(); drawGallery();
 }
-function dropCrop(im) { if (im.crop) URL.revokeObjectURL(im.crop.url); im.crop = null; }
+function dropCrop(im) { delete S.photoConfirmedIds[im.id]; delete S.photoRejectedIds[im.id]; if (im.crop) URL.revokeObjectURL(im.crop.url); im.crop = null; }
 function drawBody() {
   const el = $('#body'); if (!el) return;
   el.innerHTML = `<svg viewBox="0 0 200 380" role="group" aria-label="Body diagram, ${S.view} view">${regions(S.view).map(r => `<g class="reg" role="button" tabindex="0" aria-label="${esc(r.label)}" data-loc="${esc(r.label)}">${r.svg}</g>`).join('')}</svg>`;
@@ -388,10 +428,16 @@ function paintPain() { const o = $('#painOut'); if (o) o.textContent = S.a.pain 
 
 function stepView(st, i, n) {
   const last = i === n - 1;
+  const confirmPhoto = last && isMolePath() && (() => {
+    const im = selectedPhoto();
+    return Boolean(im && !S.photoConfirmedIds[im.id] && !S.photoRejectedIds[im.id]);
+  })();
+  const photoConfirmHtml = confirmPhoto ? `<div class="box warn photo-confirm" style="margin-top:16px"><h2>Confirm this photograph</h2><p>Is this a close-up photograph of a skin spot, with the spot filling most of the image?</p><div class="photo-confirm-actions"><button type="button" class="btn sec" data-photo-not-closeup>Not a close-up — use answers only</button><button type="button" class="btn" data-photo-confirm>Yes, analyse this close-up</button></div></div>` : '';
   return `<section class="card"><p class="mute small" style="margin-bottom:0">Step ${i + 1} of ${n}: ${st.name}</p>
     <div class="bar" role="progressbar" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${i + 1}"><i style="width:${((i + 1) / n) * 100}%"></i></div>
     <h1 id="h" tabindex="-1">${st.title}</h1>${st.intro ? `<p class="mute">${st.intro}</p>` : '<div style="height:8px"></div>'}
     ${st.custom === 'photos' ? photosView() : st.qs.map(qView).join('')}
+    ${photoConfirmHtml}
     <p id="msg" class="err" role="alert"></p>
     <div class="navrow"><button class="btn sec" data-act="back">Back</button><div>${st.optional ? '<button class="btn sec" data-act="skip">Skip this step</button>' : ''}<button class="btn" data-act="next">${last ? 'See assessment' : 'Continue'}</button></div></div></section>`;
 }
@@ -403,10 +449,19 @@ function homeView() {
     <div class="navrow" style="justify-content:flex-start"><button class="btn" data-act="start">New assessment</button><button class="btn sec" data-act="track">Follow-up and healing tracker</button></div></section>${checkCard()}`;
 }
 function urgentView() {
-  const x = SAFETY.find(s => s.id === S.urgent);
+  const x = SAFETY.find(s => s.id === S.urgent) || RASH_SAFETY.find(s => s.id === S.urgent) || BURN_SAFETY.find(s => s.id === S.urgent);
+  if (!x) return `<section class="card box alert" style="padding:24px"><h1 id="h" tabindex="-1">Seek urgent care now</h1><p>Your answers need immediate in-person assessment.</p><div class="navrow"><button class="btn sec" data-act="undo">Change an answer</button><button class="btn" data-act="restart">Start over</button></div></section>`;
+  const xWhy = S.a.problem === 'Burn' && S.urgent === 's2'
+    ? 'A deep or gaping burn needs urgent in-person assessment.'
+    : x.why;
+  const urgentAction = S.a.problem === 'Burn'
+    ? 'Cool the burn with clean running cool water for about 20 minutes. Do not apply ice or use adhesive dressings. Get emergency care now.'
+    : S.a.problem === 'Rash'
+      ? 'Get emergency medical help now, or call 112. Do not wait for the rest of the assessment.'
+      : 'Go to an emergency department or urgent care centre now, or call 112. Keep pressing firmly on heavy bleeding with a clean cloth while you get help.';
   return `<section class="card box alert" style="padding:24px"><h1 id="h" tabindex="-1">Seek urgent care now</h1>
-    <p>You answered Yes to: <em>“${esc(x.label)}”</em></p><p>${x.why}</p>
-    <p>Go to an emergency department or urgent care centre, or call your local emergency number (for example 112 in India, 911 in the US, 999 in the UK). If the bleeding is heavy, keep pressing firmly on the wound with a clean cloth while you get help.</p>
+    <p>You answered Yes to: <em>“${esc(x.label)}”</em></p><p>${esc(xWhy)}</p>
+    <p>${urgentAction}</p>
     <p class="mute small">We stopped the assessment and did not analyse any photos, because this needs in-person evaluation.</p>
     <div class="navrow"><button class="btn sec" data-act="undo">Change an answer</button><button class="btn" data-act="restart">Start over</button></div></section>`;
 }
@@ -457,14 +512,17 @@ function getWarningAnswers(a) {
 }
 function redFlags(a) {
   const branch = BRANCH_OF[a.problem], today = [], soon = [];
+  if (a.problem === 'Not sure' && a.s2 === 'Not sure') today.push('Wound or lesion depth could not be assessed');
   if (branch === 'D') {
-    if (a.e_infect === 'Yes') soon.push('Possible signs of infection: see a doctor today');
-    if (a.e_unwell === 'Yes') soon.push('Spreading fast, fever or feeling unwell: see a doctor today');
+    if (a.e_infect === 'Yes') today.push('Possible signs of infection');
+    if (a.e_unwell === 'Yes') today.push('Spreading rash, fever or feeling unwell');
     if (a.e_long === 'Yes') soon.push('Not getting better after 2 weeks');
   }
   if (branch === 'A') {
+    if (a.s2 === 'Not sure') today.push('Wound depth is uncertain');
     if (a.a_len === 'Over 3 cm') today.push('Wound is longer than 3 cm');
     if (a.a_depth === 'Deep') today.push('Wound is deep');
+    if (a.a_depth === 'Not sure') today.push('Wound depth is uncertain');
     if (a.a_close === 'No') today.push('Edges do not close on their own');
     if (a.a_base === 'Yellow or slimy' || a.a_base === 'Black or dry') soon.push(`Wound base is ${a.a_base.toLowerCase()}`);
     if (a.a_clean === 'Dirty') soon.push('Caused by a dirty object');
@@ -474,9 +532,18 @@ function redFlags(a) {
     if (a.b_move === 'No') soon.push('Cannot move the nearby joint or limb normally');
     if (a.b_other === 'Yes') soon.push('Other unexplained bruises or frequent bleeding');
   }
+  if (branch === 'E') {
+    if (a.e_burn_size === 'About a palm or larger') today.push('Burn area is about a palm or larger');
+    if (a.e_burn_depth === 'Yes') today.push('Burn may be deep');
+    if (a.e_burn_blister === 'Yes') soon.push('Burn has blisters or an open raw area');
+    if (a.e_burn_location === 'Yes') today.push('Burn is in a higher-risk area');
+  }
   return { today, soon };
 }
-const emergencyReasons = a => SAFETY.filter(x => a[x.id] === 'Yes').map(x => x.why);
+const emergencyReasons = a => {
+  const questions = a.problem === 'Rash' ? RASH_SAFETY : a.problem === 'Burn' ? BURN_SAFETY : [...SAFETY];
+  return questions.filter(x => a[x.id] === 'Yes').map(x => x.why);
+};
 function decideAdvice({ answers = {}, isMole = false, pred = null, photoSource = '', factorCount = 0 }) {
   const warnings = getWarningAnswers(answers);
   const warningCount = warnings.length;
@@ -498,7 +565,13 @@ function decideAdvice({ answers = {}, isMole = false, pred = null, photoSource =
       const urgent = flags.today.length > 0;
       level = urgent ? { ...ADVICE_LEVELS.SEE_DOCTOR, label: 'See a doctor today', boxCls: 'alert', color: 'var(--red)' } : ADVICE_LEVELS.SEE_DOCTOR;
       subtitle = 'Based on your answers only. No photo analysis was done.';
-      text = urgent ? 'This wound may need stitches or other treatment. Please have a doctor or urgent care centre check it today.' : 'Your answers include a warning sign. Please have a healthcare professional check this.';
+      text = urgent
+        ? (answers.problem === 'Rash'
+          ? 'This rash may need urgent medical assessment. Please see a doctor today.'
+          : answers.problem === 'Burn'
+          ? 'This burn may need urgent treatment. Please have a doctor or urgent care centre check it today.'
+          : 'This wound or injury may need urgent treatment. Please have a doctor or urgent care centre check it today.')
+        : 'Your answers include a warning sign. Please have a healthcare professional check this.';
       why.push(...flags.today, ...flags.soon);
     } else if (factorCount >= MIN_WARNINGS_FOR_DOCTOR) {
       level = ADVICE_LEVELS.SEE_DOCTOR;
@@ -514,6 +587,14 @@ function decideAdvice({ answers = {}, isMole = false, pred = null, photoSource =
       text = 'No major warning signs were flagged from your answers. Keep watching it, and see a doctor if it worsens or does not improve.';
     }
     return { level, headline: level.label, boxCls: level.boxCls, color: level.color, subtitle, text, why, showPhoneNotice, bandLabel, warnings, hasModel: false };
+  }
+
+  if (answers.problem === 'Not sure' && answers.s2 === 'Not sure') {
+    level = { ...ADVICE_LEVELS.SEE_DOCTOR, label: 'See a doctor today', boxCls: 'alert', color: 'var(--red)' };
+    subtitle = 'The wound or lesion depth could not be assessed.';
+    text = 'Please have a doctor or urgent care centre assess it today.';
+    why.push('Wound or lesion depth is uncertain');
+    return { level, headline: level.label, boxCls: level.boxCls, color: level.color, subtitle, text, why, showPhoneNotice: false, bandLabel: '', warnings, hasModel };
   }
 
   if (!hasModel) {
@@ -708,6 +789,10 @@ async function runPredict() {
   if (!isMolePath()) return;
   const im = selectedPhoto();
   if (!im || !im.file) { S.pred = { status: S.img.length ? 'no_closeup' : 'no_photo' }; return; }
+  if (!S.photoConfirmedIds[im.id] && S.photoRejectedIds[im.id]) {
+    S.pred = { status: 'no_closeup', reason: 'The photo was not confirmed as a close-up of a skin spot.' };
+    return;
+  }
   const runId = S.predRunId;
   S.predLoading = true;
   try {
@@ -749,7 +834,7 @@ async function runPredict() {
   }
 }
 function moleView(d, a, p) {
-  const [title, when] = {
+  const [title, when] = d.headline === 'See a doctor today' ? ['See a doctor today', 'Get it checked today at a clinic or urgent care centre.'] : {
     high_priority: ['See a skin doctor soon', 'Book a visit within the next 2 weeks.'],
     needs_attention: ['Get this spot checked', 'Book a doctor’s visit in the next few weeks.'],
     see_doctor: ['See a doctor', 'Book a doctor’s visit in the next few weeks.'],
@@ -906,7 +991,7 @@ function resultView() {
   }
   const p = mole ? S.pred : null;
   const d = decideAdvice({ answers: a, isMole: mole, pred: p, photoSource: a.photoSource || '', factorCount: r.factors.length });
-  const emergency = mole ? [] : emergencyReasons(a);
+  const emergency = emergencyReasons(a);
   if (emergency.length) {
     d.headline = 'Get medical care now';
     d.boxCls = 'alert'; d.color = 'var(--red)';
@@ -953,7 +1038,11 @@ function resultView() {
       ${r.reasons.length ? `<p class="small mute" style="margin:10px 0 4px">Notes on completeness:</p>${li(r.reasons)}` : ''}</div>
     ${statusBanner}
     <div class="cols card"><div><h2>Photo analysis</h2>${photoHtml}</div>
-      <div><h2>Your answers that mattered</h2>${(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]).length ? li(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]) : `<p class="small">${hasModel ? 'None of your answers raised the risk on their own. See the photo analysis panel for the screening band.' : 'None of your answers raised the risk on their own.'}</p>`}
+      <div><h2>Your answers that mattered</h2>${emergency.length
+        ? li(emergency)
+        : (mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]).length
+          ? li(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors])
+          : `<p class="small">${hasModel ? 'No separate warning answers were reported. See the photo analysis panel for the screening band.' : 'No separate warning answers were reported.'}</p>`}
       <p class="small mute" style="margin:12px 0 4px">Also recorded</p>${li(ctx)}</div></div>
     ${mole ? '' : woundBox(a) + eczemaBox(a) + healingBox(a) + medicineBox(a)}
     <div class="card"><h2>Recommended next steps</h2>${li(nextSteps)}
@@ -969,20 +1058,29 @@ function trackView() {
   const f = S.a.tFirst, base = S.img.find(i => i.label === 'Close-up') || S.img[0];
   const choice = (id, opts) => `<div class="opts">${opts.map(o => `<label class="opt"><input type="radio" name="${id}" data-q="${id}" value="${o}" ${S.a[id] === o ? 'checked' : ''}><span>${o}</span></label>`).join('')}</div>`;
   return `<section class="card"><h1 id="h" tabindex="-1">Follow-up and healing tracker</h1><p class="mute">Check in on a wound or lesion you have assessed before.</p>
+    <fieldset><legend>What are you checking today?</legend>${choice('trackType', ['Wound', 'Mole or spot'])}</fieldset>
+    ${S.a.trackType ? `
     <fieldset><legend>When did it first appear or happen?</legend><input type="date" data-q="tFirst" max="${iso(TODAY)}" value="${f}" aria-describedby="dayOut"><p id="dayOut" class="small" aria-live="polite" style="margin-top:8px"></p>
       <label class="opt" style="display:inline-block"><input type="checkbox" data-q="tOk" ${S.a.tOk ? 'checked' : ''}><span>This date is correct</span></label></fieldset>
-    <fieldset><legend>Compared with last time, is it smaller, the same, or bigger?</legend>${choice('tSize', ['Smaller', 'Same', 'Bigger'])}</fieldset>
-    <fieldset><legend>Is the redness spreading, or is there new pus or smell?</legend>${choice('tInfect', YN)}</fieldset>
+    ${S.a.trackType === 'Mole or spot'
+      ? `<fieldset><legend>Has the mole or spot changed since last time?</legend>${choice('tChanged', ['No change', 'It has changed'])}</fieldset>`
+      : `<fieldset><legend>Compared with last time, is it smaller, the same, or bigger?</legend>${choice('tSize', ['Smaller', 'Same', 'Bigger'])}</fieldset>
+         <fieldset><legend>Is the redness spreading, or is there new pus or smell?</legend>${choice('tInfect', YN)}</fieldset>`}
     <fieldset><legend>Compare with your baseline photo</legend><div class="cols"><div><p class="small mute">Baseline photo</p>${base ? `<figure><img src="${base.url}" alt="Baseline photo"></figure>` : '<div class="ph">No baseline photo yet</div>'}</div>
       <div><p class="small mute">${SLOTS.follow}</p><div data-slot="follow"></div></div></div></fieldset>
+    ` : ''}
     <div id="tsum" aria-live="polite"></div><div class="navrow"><button class="btn sec" data-act="home">Back to start</button></div></section>`;
 }
 function paintTrack() {
   const f = S.a.tFirst, out = $('#dayOut'), sum = $('#tsum'); if (!sum) return;
   const valid = f && daysSince(f) >= 0, day = valid ? daysSince(f) + 1 : null;
-  if (out) out.textContent = valid ? `Day ${day} of healing` : 'Choose the date to see the day of healing.';
+  if (out) out.textContent = valid ? (S.a.trackType === 'Mole or spot' ? `Day ${day} since it was first noticed` : `Day ${day} of healing`) : 'Choose the date to see the follow-up day.';
   let html = '';
-  if (S.a.tInfect === 'Yes') html = `<div class="box alert"><strong>Possible infection. Seek medical care today.</strong> Spreading redness, new pus or a new smell can mean the infection is getting worse. Contact a doctor or urgent care centre now. Go to emergency care if you have fever, chills or red streaks.</div>`;
+  if (S.a.trackType === 'Mole or spot' && S.a.tChanged) {
+    html = S.a.tChanged === 'It has changed'
+      ? `<div class="box warn"><strong>See a doctor.</strong> Any change in a mole or spot should be assessed in person.</div>`
+      : `<div class="box note"><strong>No change reported.</strong> Keep monitoring it and see a doctor if it changes or you are unsure.</div>`;
+  } else if (S.a.trackType === 'Wound' && S.a.tInfect === 'Yes') html = `<div class="box alert"><strong>Possible infection. Seek medical care today.</strong> Spreading redness, new pus or a new smell can mean the infection is getting worse. Contact a doctor or urgent care centre now. Go to emergency care if you have fever, chills or red streaks.</div>`;
   else if (valid && S.a.tSize) {
     const msg = { Smaller: 'It is getting smaller, which is the expected direction. Keep it clean and protected.', Same: day > 14 ? 'It has not changed after more than 14 days. Book a clinician review because slow healing needs a check.' : 'No change yet. Many wounds take a couple of weeks, so check again in a few days.', Bigger: 'A larger wound or lesion needs a clinician’s review. Book an appointment soon.' }[S.a.tSize];
     html = `<div class="box ${S.a.tSize === 'Bigger' ? 'warn' : 'note'}"><strong>Day ${day}.</strong> ${msg}${S.a.tOk ? '' : ' Confirm the date above so the day count is reliable.'}</div>`;
@@ -1005,18 +1103,13 @@ function render() {
 }
 function renderCropReminder() {
   $('#cropReminder')?.remove();
-  const im = S.cropReminder && S.img.find(x => x.id === S.cropReminder.photoId);
-  if (!im || im.crop || !isMolePath()) { S.cropReminder = null; return; }
-  const overlay = document.createElement('div'); overlay.id = 'cropReminder'; overlay.className = 'crop-overlay';
-  overlay.innerHTML = '<div class="crop-dialog" role="dialog" aria-modal="true" aria-labelledby="cropReminderTitle"><h2 id="cropReminderTitle">Crop to the spot for a more reliable photo analysis.</h2><p class="crop-help">The photo model works best when the spot fills most of the image.</p><div class="crop-actions"><button type="button" class="btn sec" data-crop-anyway>Analyse the whole photo anyway</button><button type="button" class="btn" data-crop-now>Crop now</button></div></div>';
-  document.body.append(overlay);
 }
 function reset() {
   S.img.forEach(dropCrop);
   [...S.img, S.follow].forEach(i => i && URL.revokeObjectURL(i.url));
   clearPred();
   closeCrop();
-  Object.assign(S, { step: 0, a: {}, img: [], follow: null, urgent: null, skipHealth: false, whenMode: undefined, cropReminder: null, wholePhotoAnalysedId: null });
+  Object.assign(S, { step: 0, a: {}, img: [], follow: null, urgent: null, skipHealth: false, whenMode: undefined, cropReminder: null, wholePhotoAnalysedId: null, photoConfirmedIds: {}, photoRejectedIds: {} });
 }
 const msg = t => { const m = $('#msg'); if (m) m.textContent = t; };
 function setWhen(v) { S.a.when = v && daysSince(v) >= 0 ? v : ''; if (S.a.when) S.a.tFirst = S.a.when; }
@@ -1034,6 +1127,14 @@ function onField(e) {
   if (t.name === 'whenMode') { S.whenMode = t.value; $('#whenDate').hidden = t.value !== 'date'; $('#whenDays').hidden = t.value !== 'days'; return; }
   if (t.name === 'view') { S.view = t.value; drawBody(); return; }
   if (!id) return;
+  if (id === 'trackType') { S.a.trackType = t.value; render(); return; }
+  const safetyQuestion = SAFETY.find(q => q.id === id) || RASH_SAFETY.find(q => q.id === id) || BURN_SAFETY.find(q => q.id === id);
+  if (safetyQuestion && t.value === 'Yes') {
+    S.a[id] = 'Yes';
+    S.urgent = id;
+    render();
+    return;
+  }
   if (t.type === 'checkbox' && id !== 'tOk') {
     const none = ['None', 'Neither'].includes(t.value), group = [...document.querySelectorAll(`input[data-q="${id}"]`)];
     group.forEach(g => { if (g !== t && (none ? t.checked : ['None', 'Neither'].includes(g.value))) g.checked = false; });
@@ -1049,23 +1150,34 @@ function onField(e) {
     if (S.mode === 'track') paintTrack();
 }
 const imgError = f => !f.type.startsWith('image/') ? 'not an image file' : f.size > MAX_IMG_MB * 1048576 ? `larger than ${MAX_IMG_MB} MB` : '';
+async function readableImage(f) {
+  try {
+    const bitmap = await createImageBitmap(f, { imageOrientation: 'from-image' });
+    if (bitmap.close) bitmap.close();
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
 function nextLabel() {
   const has = t => S.img.some(i => i.label === t);
   return !has('Close-up') ? 'Close-up' : !has('Wider View') ? 'Wider View' : 'Additional Photograph';
 }
-function addImgs(files) {
+async function addImgs(files) {
   const errs = new Set();
-  [...files].forEach(f => {
+  for (const f of [...files]) {
     const err = imgError(f);
     if (err) errs.add(`${f.name}: ${err}.`);
     else if (S.img.length >= MAX_IMAGES) errs.add(`You can add up to ${MAX_IMAGES} photographs.`);
+    else if (!await readableImage(f)) errs.add(`${f.name}: unreadable or corrupt image.`);
     else S.img.push({ id: ++S.imgSeq, url: URL.createObjectURL(f), name: f.name, label: nextLabel(), file: f });
-  });
+  }
   clearPred(); msg([...errs].join(' ')); drawGallery();
 }
-function replaceImg(id, f) {
+async function replaceImg(id, f) {
   const im = S.img.find(i => i.id === id), err = f ? imgError(f) : 'no file';
   if (!im || err) { if (f) msg(`${f.name}: ${err}.`); return; }
+  if (!await readableImage(f)) { msg(`${f.name}: unreadable or corrupt image.`); return; }
   dropCrop(im); URL.revokeObjectURL(im.url); im.url = URL.createObjectURL(f); im.name = f.name; im.file = f; S.wholePhotoAnalysedId = null;
   clearPred(); msg(''); drawGallery();
 }
@@ -1073,8 +1185,9 @@ function removeImg(id) {
   const i = S.img.findIndex(x => x.id === id); if (i < 0) return;
   dropCrop(S.img[i]); URL.revokeObjectURL(S.img[i].url); S.img.splice(i, 1); if (S.wholePhotoAnalysedId === id) S.wholePhotoAnalysedId = null; clearPred(); msg(''); drawGallery();
 }
-function setFollow(f) {
+async function setFollow(f) {
   const err = imgError(f); if (err) return msg(`${f.name}: ${err}.`);
+  if (!await readableImage(f)) return msg(`${f.name}: unreadable or corrupt image.`);
   if (S.follow) URL.revokeObjectURL(S.follow.url);
   S.follow = { url: URL.createObjectURL(f), name: f.name };
   msg(''); drawSlots(); $('#rm-follow')?.focus();
@@ -1084,7 +1197,7 @@ function next() {
   if (miss.length) { msg(`Please answer: ${miss.slice(0, 3).join('; ')}${miss.length > 3 ? ` and ${miss.length - 3} more` : ''}.`); return; }
   if (S.step === steps().length - 1 && isMolePath()) {
     const im = selectedPhoto();
-    if (im && !im.crop && S.wholePhotoAnalysedId !== im.id) { S.cropReminder = { photoId: im.id }; renderCropReminder(); return; }
+    if (im && !S.photoConfirmedIds[im.id] && !S.photoRejectedIds[im.id]) { S.cropReminder = { photoId: im.id }; render(); return; }
   }
   if (st.optional) S.skipHealth = false;
   S.step++;
@@ -1112,10 +1225,19 @@ const ACTS = {
 };
 document.addEventListener('click', e => {
   const act = e.target.closest('[data-act]'), nav = e.target.closest('[data-nav]'), rm = e.target.closest('[data-rm]'), reg = e.target.closest('[data-loc]'), crop = e.target.closest('[data-crop]');
+  if (e.target.closest('[data-photo-confirm]')) {
+    const im = S.cropReminder && S.img.find(x => x.id === S.cropReminder.photoId);
+    if (im) { S.photoConfirmedIds[im.id] = true; S.photoRejectedIds[im.id] = false; }
+    S.cropReminder = null; renderCropReminder(); next(); return;
+  }
+  if (e.target.closest('[data-photo-not-closeup]')) {
+    const im = S.cropReminder && S.img.find(x => x.id === S.cropReminder.photoId);
+    if (im) { S.photoRejectedIds[im.id] = true; S.photoConfirmedIds[im.id] = false; }
+    S.cropReminder = null; renderCropReminder(); next(); return;
+  }
   if (e.target.closest('[data-crop-cancel]')) { closeCrop(); return; }
   if (e.target.closest('[data-crop-use]')) { useCrop(); return; }
   if (e.target.closest('[data-crop-now]')) { openCrop(S.cropReminder?.photoId); return; }
-  if (e.target.closest('[data-crop-anyway]')) { const im = S.cropReminder && S.img.find(x => x.id === S.cropReminder.photoId); S.cropReminder = null; if (im) S.wholePhotoAnalysedId = im.id; renderCropReminder(); next(); return; }
   if (crop) { openCrop(+crop.dataset.crop); return; }
   if (act) ACTS[act.dataset.act]?.();
   else if (nav) { const m = nav.dataset.nav; if (m === 'assess' && S.mode !== 'assess') ACTS.start(); else if (m === 'assess') { S.urgent = null; render(); } else ACTS[m === 'home' ? 'home' : 'track'](); }
