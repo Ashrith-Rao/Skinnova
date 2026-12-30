@@ -154,7 +154,16 @@ const BRANCH = {
     q('m_fam', 'Has anyone in your family had melanoma or skin cancer?', YNN),
     q('m_prior', 'Have you had skin cancer before?', YN)] }
 };
-const BRANCH_OF = { Cut: 'A', Scrape: 'A', Burn: 'A', 'Sore that won’t heal': 'A', Bruise: 'B' };
+const BRANCH_OF = { Cut: 'A', Scrape: 'A', Burn: 'A', 'Sore that won’t heal': 'A', Bruise: 'B', Rash: 'D' };
+BRANCH.D = { name: 'Rash details', title: 'About the rash', qs: [
+  q('e_itch', 'Is it itchy?', ['Yes', 'No']),
+  q('e_dry', 'Is the skin dry, scaly, cracked or rough?', ['Yes', 'No']),
+  q('e_repeat', 'Does it come and go, or have you had it before?', ['Yes', 'No', 'Not sure']),
+  q('e_family', 'Do you or your family have eczema, asthma or hay fever?', ['Yes', 'No', 'Not sure']),
+  q('e_infect', 'Is it oozing, crusted yellow, blistered, hot, swollen or very sore?', ['Yes', 'No']),
+  q('e_unwell', 'Is it spreading quickly, or do you have a fever or feel unwell?', ['Yes', 'No']),
+  q('e_long', 'Has it lasted more than 2 weeks without getting better?', ['Yes', 'No'])
+] };
 const PHOTO_TIPS = ['Use natural lighting and avoid flash glare.', 'Keep the camera approximately 10–15 cm away.', 'Capture a focused close-up photograph.', 'Include a wider photograph showing the body’s location.', 'Place a coin, ruler, or similar reference beside the lesion for scale.', 'Avoid filters and include surrounding normal skin when photographing a mole.'];
 const PHOTO_TYPES = ['Close-up', 'Wider View', 'Additional Photograph'];
 const PHONE_PHOTO = 'Phone or camera';
@@ -448,6 +457,11 @@ function getWarningAnswers(a) {
 }
 function redFlags(a) {
   const branch = BRANCH_OF[a.problem], today = [], soon = [];
+  if (branch === 'D') {
+    if (a.e_infect === 'Yes') soon.push('Possible signs of infection: see a doctor today');
+    if (a.e_unwell === 'Yes') soon.push('Spreading fast, fever or feeling unwell: see a doctor today');
+    if (a.e_long === 'Yes') soon.push('Not getting better after 2 weeks');
+  }
   if (branch === 'A') {
     if (a.a_len === 'Over 3 cm') today.push('Wound is longer than 3 cm');
     if (a.a_depth === 'Deep') today.push('Wound is deep');
@@ -851,6 +865,36 @@ async function fillWoundBox() {
   const el = document.getElementById('woundLook');
   if (el) el.textContent = text;
 }
+// Eczema photo suggestion (model output order: other rash, eczema). It never changes the advice level.
+function eczemaBox(a) {
+  if (a.problem !== 'Rash') return '';
+  const care = a.e_dry === 'Yes' || a.e_itch === 'Yes';
+  const fits = a.e_itch === 'Yes' && a.e_dry === 'Yes' && (a.e_repeat === 'Yes' || a.e_family === 'Yes');
+  if (woundPhoto()) setTimeout(fillEczemaBox, 0);
+  return `<div class="card"><h2>Eczema check</h2>
+    <p id="eczemaLook" aria-live="polite">${woundPhoto() ? 'Checking your photo on this device…' : 'No photo was added, so only your answers were used.'}</p>
+    <p>${fits ? 'Your answers may fit eczema.' : 'Your answers alone do not point clearly to eczema.'} Only a doctor or pharmacist can tell.</p>
+    ${care ? '<h2 style="margin-top:16px">Skin care</h2><ul class="clean"><li>Use a plain moisturiser (emollient) often. A pharmacist can help you choose.</li><li>Try not to scratch.</li><li>Avoid things that seem to set it off, such as some soaps and detergents.</li></ul>' : ''}
+    <p class="small mute">Source: <a href="https://www.nhs.uk/conditions/atopic-eczema/" target="_blank" rel="noopener">NHS atopic eczema</a>.</p></div>`;
+}
+let eczemaSession = null;
+async function fillEczemaBox() {
+  const im = woundPhoto(), file = im && (im.crop?.file || im.file);
+  if (!file) return;
+  let text = 'We could not check this photo. Your advice uses your answers.';
+  try {
+    if (im.eczemaFile !== file) {
+      await ensureOnnxSession();
+      if (!eczemaSession) eczemaSession = await ort.InferenceSession.create('./eczema.onnx', { executionProviders: ['wasm'] });
+      const input = await withTimeout(preprocessPhoto(file), 60000, 'timeout');
+      const out = await eczemaSession.run({ input: new ort.Tensor('float32', input, [1, 3, 224, 224]) });
+      im.eczemaScore = Number(out.probs.data[1]); im.eczemaFile = file;
+    }
+    text = im.eczemaScore > 0.5 ? 'The photo may look like eczema. This can be wrong.' : 'The photo does not clearly look like eczema. The check misses about 3 in 10 cases.';
+  } catch (err) { /* keep the fallback text */ }
+  const el = document.getElementById('eczemaLook');
+  if (el) el.textContent = text;
+}
 function resultView() {
   const a = S.a, r = assess(), ago = a.when ? daysSince(a.when) : null, mole = isMolePath();
   const ctx = [a.problem && `Problem: ${a.problem}`, a.location && `Location: ${a.location}`, ago !== null && `First noticed ${ago} day${ago === 1 ? '' : 's'} ago`, a.age && `Age range: ${a.age}`, a.tone && `Skin tone: ${a.tone}`, a.photoSource && `Photo source: ${a.photoSource}`, `Photographs added: ${S.img.length}`].filter(Boolean);
@@ -911,7 +955,7 @@ function resultView() {
     <div class="cols card"><div><h2>Photo analysis</h2>${photoHtml}</div>
       <div><h2>Your answers that mattered</h2>${(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]).length ? li(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]) : `<p class="small">${hasModel ? 'None of your answers raised the risk on their own. See the photo analysis panel for the screening band.' : 'None of your answers raised the risk on their own.'}</p>`}
       <p class="small mute" style="margin:12px 0 4px">Also recorded</p>${li(ctx)}</div></div>
-    ${mole ? '' : woundBox(a) + healingBox(a) + medicineBox(a)}
+    ${mole ? '' : woundBox(a) + eczemaBox(a) + healingBox(a) + medicineBox(a)}
     <div class="card"><h2>Recommended next steps</h2>${li(nextSteps)}
       <h2 style="margin-top:16px">See a doctor sooner if</h2>${li(mole ? ['it bleeds, becomes an open sore, or grows quickly', 'new dark spots or lumps appear nearby', 'you feel unwell, or glands near the spot become swollen'] : ['bleeding does not stop with firm pressure', 'redness spreads, or you notice pus or a bad smell', 'you get a fever, or pain and swelling get worse'])}</div>
     <div class="box note"><strong>Medical disclaimer.</strong> This tool is not a medical diagnosis and cannot replace a clinician.${mole ? ' This screening model can miss cancers. It was trained on smartphone and dermatoscope images and tested on smartphone photos from one clinic, mostly of people with lighter skin. It is weaker for melanoma. Any suspicious lesion must be evaluated in person by a qualified healthcare professional.' : ' If you are worried, see a qualified healthcare professional.'}</div>
