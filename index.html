@@ -817,6 +817,40 @@ document.addEventListener('click', e => {
   const msg = { better: 'Good sign. Keep it clean and check again if anything changes.', same: 'Keep caring for it and check again in 2 days. See a doctor if it is still not improving.', worse: 'Please see a doctor today. If you feel very unwell, get emergency care.' };
   document.getElementById('checkOut').textContent = msg[what];
 });
+// Wound photo suggestion. Order must match the training folders. It never changes the advice level.
+const WOUND_TYPES = ['a scrape (abrasion)', 'a bruise', 'a burn', 'a cut', 'a diabetic wound', 'a deep tear (laceration)', 'normal skin, with no wound', 'a pressure sore', 'a surgical wound', 'a leg vein ulcer'];
+const WOUND_NEEDS_DOCTOR = [4, 5, 7, 8, 9];
+const WOUND_PROBLEMS = ['Cut', 'Scrape', 'Burn', 'Bruise', 'Sore that won’t heal'];
+let woundSession = null;
+function woundPhoto() { return S.img.find(i => i.label === 'Close-up') || S.img[0]; }
+function woundBox(a) {
+  if (!WOUND_PROBLEMS.includes(a.problem) || !woundPhoto()) return '';
+  setTimeout(fillWoundBox, 0);
+  return '<div class="card"><h2>What your photo looks like</h2><p id="woundLook" aria-live="polite">Checking your photo on this device…</p></div>';
+}
+async function woundProbs(file) {
+  await ensureOnnxSession();
+  if (!woundSession) woundSession = await ort.InferenceSession.create('./wound.onnx', { executionProviders: ['wasm'] });
+  const input = await preprocessPhoto(file);
+  const out = await woundSession.run({ input: new ort.Tensor('float32', input, [1, 3, 224, 224]) });
+  return Array.from(out.probs.data, Number);
+}
+async function fillWoundBox() {
+  const im = woundPhoto(), file = im && (im.crop?.file || im.file);
+  if (!file) return;
+  let text = 'We could not check this photo. Your advice uses your answers.';
+  try {
+    if (im.woundFile !== file) { im.woundResult = await withTimeout(woundProbs(file), 180000, 'timeout'); im.woundFile = file; }
+    const probs = im.woundResult, top = probs.indexOf(Math.max(...probs));
+    if (probs[top] <= 0.8) text = 'The photo is not clear enough to name the type. Your advice uses your answers.';
+    else {
+      text = `The photo looks like ${WOUND_TYPES[top]}. This can be wrong, and your advice still uses your answers.`;
+      if (WOUND_NEEDS_DOCTOR.includes(top)) text += ' Please have a doctor look at it.';
+    }
+  } catch (err) { /* keep the fallback text */ }
+  const el = document.getElementById('woundLook');
+  if (el) el.textContent = text;
+}
 function resultView() {
   const a = S.a, r = assess(), ago = a.when ? daysSince(a.when) : null, mole = isMolePath();
   const ctx = [a.problem && `Problem: ${a.problem}`, a.location && `Location: ${a.location}`, ago !== null && `First noticed ${ago} day${ago === 1 ? '' : 's'} ago`, a.age && `Age range: ${a.age}`, a.tone && `Skin tone: ${a.tone}`, a.photoSource && `Photo source: ${a.photoSource}`, `Photographs added: ${S.img.length}`].filter(Boolean);
@@ -877,7 +911,7 @@ function resultView() {
     <div class="cols card"><div><h2>Photo analysis</h2>${photoHtml}</div>
       <div><h2>Your answers that mattered</h2>${(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]).length ? li(mole ? r.factors : [...redFlags(a).today, ...redFlags(a).soon, ...r.factors]) : `<p class="small">${hasModel ? 'None of your answers raised the risk on their own. See the photo analysis panel for the screening band.' : 'None of your answers raised the risk on their own.'}</p>`}
       <p class="small mute" style="margin:12px 0 4px">Also recorded</p>${li(ctx)}</div></div>
-    ${mole ? '' : healingBox(a) + medicineBox(a)}
+    ${mole ? '' : woundBox(a) + healingBox(a) + medicineBox(a)}
     <div class="card"><h2>Recommended next steps</h2>${li(nextSteps)}
       <h2 style="margin-top:16px">See a doctor sooner if</h2>${li(mole ? ['it bleeds, becomes an open sore, or grows quickly', 'new dark spots or lumps appear nearby', 'you feel unwell, or glands near the spot become swollen'] : ['bleeding does not stop with firm pressure', 'redness spreads, or you notice pus or a bad smell', 'you get a fever, or pain and swelling get worse'])}</div>
     <div class="box note"><strong>Medical disclaimer.</strong> This tool is not a medical diagnosis and cannot replace a clinician.${mole ? ' This screening model can miss cancers. It was trained on smartphone and dermatoscope images and tested on smartphone photos from one clinic, mostly of people with lighter skin. It is weaker for melanoma. Any suspicious lesion must be evaluated in person by a qualified healthcare professional.' : ' If you are worried, see a qualified healthcare professional.'}</div>
